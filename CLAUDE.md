@@ -6,41 +6,71 @@ Guidance for Claude Code when working in this repository.
 
 **EvTrackKioskManager** — a small, stable **Device Owner** app for the EvTrack Android 14
 kiosk fleet (Raspberry Pi 5). It manages the lifecycle of the main kiosk app
-`com.evtrack.frontdesk`: install, update (with SHA-256 verify), and rollback from a
-public CDN. It is deliberately minimal and rarely changed.
+`com.evtrack.frontdesk`: install, update (with SHA-256 verify), and rollback from ARCS.
+It also grants kiosk lockdown on FrontDesk's behalf and can update itself. It is
+deliberately minimal and rarely changed.
 
-**v1 is MANUAL** (buttons in `MainActivity`). Server-push is **phase 2** — do NOT
-implement it; keep the seam at `UpdateManager.onServerPushTrigger()` clean.
+**Triggers:** installs happen from the manual buttons in `MainActivity`, from FrontDesk via a
+signature-gated broadcast (`ipc/InstallRequestReceiver`, a pinned `{version, build}`), and at
+boot/provisioning when FrontDesk is absent (bootstrap). Direct server-push is **phase 2** — do
+NOT implement it; keep the seam at `UpdateManager.onServerPushTrigger()` clean.
 
 ## Conventions (match sibling app EvTrackFrontDeskBeta)
 
 - Groovy Gradle DSL (`build.gradle`, `settings.gradle` — never `.kts`).
 - Gradle wrapper 8.13, AGP 8.5.x, Kotlin 1.9.x, Java 17.
 - Package / namespace / applicationId: `com.evtrack.kioskmanager`.
-- minSdk 26, compileSdk 34, targetSdk 34. versionCode 1, versionName "1.0.0".
-- Dependencies stay MINIMAL: androidx core/appcompat/material/lifecycle +
+- minSdk 26, compileSdk 34, targetSdk 34.
+- Version: root `VERSION` file is the single source of truth (bump with
+  `scripts/bump-version.sh`). versionCode = `MAJOR*10000 + MINOR*100 + BUILD`
+  (1.3.1 → 10301) — see `app/build.gradle`.
+- Dependencies stay MINIMAL: androidx core/appcompat/constraintlayout/material/lifecycle +
   kotlinx-coroutines-android. **No Firebase, no Compose, no OkHttp** — plain
   `HttpURLConnection` + `org.json`, XML layouts.
 
 ## Layout
 
-- `app/src/main/java/com/evtrack/kioskmanager/`
-  - `MainActivity.kt` — manual UI (status rows + Check/Install/Beta/Rollback buttons).
-  - `AdminReceiver.kt` — `DeviceAdminReceiver`; holds Device Owner.
-  - `cdn/CdnClient.kt` — CDN discovery → `ReleaseMeta`.
-  - `update/ApkDownloader.kt` — stream + SHA-256 verify.
-  - `update/ApkInstaller.kt` — silent `PackageInstaller` install/uninstall; async→suspend bridge.
-  - `update/InstallResultReceiver.kt` — receives PackageInstaller result, resolves the bridge.
-  - `update/UpdateManager.kt` — orchestration + last-known-good rollback; phase-2 stubs.
+`app/src/main/java/com/evtrack/kioskmanager/`
+
+- `MainActivity.kt` — manual UI: Device Owner status, installed version, and an install button
+  per channel (Main = "latest", Beta) × flavour (Normal, Eida).
+- `SettingsActivity.kt` — device-level actions kept off the main screen (Manager self-update,
+  release Device Owner).
+- `ManagerUpdateActivity.kt` — manual self-update of the Manager from ARCS.
+- `AdminReceiver.kt` — `DeviceAdminReceiver`; holds Device Owner.
+- `cdn/CdnClient.kt` — discovery → `ReleaseMeta`, per `Flavour` and channel.
+- `cdn/arcs/` — ARCS catalogue client, licence credentials, request proof signing.
+- `update/ApkDownloader.kt` — stream + SHA-256 verify.
+- `update/ApkInstaller.kt` — silent `PackageInstaller` install/uninstall; async→suspend bridge.
+- `update/InstallResultReceiver.kt` — receives PackageInstaller result, resolves the bridge.
+- `update/UpdateManager.kt` — orchestration + last-known-good rollback; phase-2 stubs.
+- `update/SelfUpdater.kt` — finds/installs a newer Manager build on ARCS.
+- `ipc/` — FrontDesk → Manager entry points and their durability:
+  - `InstallRequestReceiver` / `LockdownRequestReceiver` — signature-permission-gated broadcasts.
+  - `PendingInstall` — durable request record in `filesDir/pending_install.json` (retry queue).
+  - `InstallService` — foreground service that executes a `PendingInstall` or bootstrap.
+  - `BootReceiver` — resumes a pending install, or bootstraps FrontDesk if absent.
+  - `PackageReplacedReceiver` — re-applies lockdown after the Manager replaces itself.
+- `lockdown/` — `LockdownManager` (lock-task allowlist as Device Owner) + `LockdownState`.
+- `provisioning/` — QR/NFC Device Owner provisioning activities (Android 12+).
 
 ## Key invariants
 
 - **Silent install requires Device Owner.** Provision with
   `adb shell dpm set-device-owner com.evtrack.kioskmanager/.AdminReceiver` (device must
-  have NO accounts). On the fleet it is baked into the OS image (EvTrackOS issue #27).
-- **CDN URL scheme is shared with the web updater** — do not diverge. See `CdnClient`.
+  have NO accounts), or via QR/NFC (`provisioning/`). On the fleet it is baked into the OS
+  image (EvTrackOS issue #27). Hand a device back with `scripts/release-device-owner.sh`.
+- **Releases are discovered from ARCS**, not the old public CDN at downloads.evtrack.com
+  (frozen at 2.24.5366). Normal and Eida share one package and differ only by the
+  `-releaseEida.apk` filename suffix, so they are mutually exclusive.
+- **ARCS licence is a credential.** It comes from `arcs.licenseJwt` in `local.properties`
+  (gitignored) into `BuildConfig`. Never commit it or move it into source.
 - **Rollback:** snapshot the installed APK to `filesDir/apks/last_good.apk` BEFORE
   installing; reinstall it on failure.
+- **Lockdown:** FrontDesk uses `lockTaskMode="if_whitelisted"`, so granting the lock-task
+  allowlist IS the lockdown. Only grant it when FrontDesk has said lockdown is on.
+- `InstallRequestReceiver` / `LockdownRequestReceiver` are guarded by the signature-level
+  permission `com.evtrack.kioskmanager.permission.INSTALL_REQUEST` (shared evtrack-release key).
 - `InstallResultReceiver` is `exported=false` and targeted by explicit component.
 
 ## Build
@@ -49,11 +79,26 @@ implement it; keep the seam at `UpdateManager.onServerPushTrigger()` clean.
 ./gradlew assembleDebug
 ```
 
-No tests/linters configured. Requires Android SDK (`local.properties` `sdk.dir` or
-`ANDROID_HOME`).
+Signed release: `eval "$(./scripts/fetch-signing-env.sh)"` then `./build.sh --clean` (JDK 17;
+signed with the shared evtrack-release key from AWS Secrets Manager). Install on one device with
+`scripts/install.sh <serial>`.
+
+No unit tests/linters configured (`scripts/test/` holds a publish-script test only). Requires
+Android SDK (`local.properties` `sdk.dir` or `ANDROID_HOME`).
+
+## Branching & release
+
+`feature/*` → `dev` → `beta` → `master` — see `WORKFLOW.md`. Releases are cut from `beta`
+(branch-suffixed tag) or `master` (plain `vX.Y.Z`) via `release.sh` / `push-release.sh`;
+`RELEASE.md` holds the notes. `scripts/publish-release.sh` uploads to `evtrack-releases` and
+registers with ARCS (beta channel; an admin promotes to stable). `publish-cdn.sh` is still
+needed because QR provisioning downloads the Manager from the CDN. See `docs/ARCS-RELEASES.md`.
+
+These steps are automated as skills in `claude/skills/` (symlinked to `.claude/skills`):
+`pr-beta`, `pr-main`, `cut-release`, `publish-apks`, `ship`.
 
 ## Issue map
 
 scaffold #21 · CDN updater #22 · install+rollback #23 · watchdog #24 (stub
 `checkManagedAppHealth()`) · UI #25 · server-push #26 (stub `onServerPushTrigger()`) ·
-OS integration/auto-provision #27.
+OS integration/auto-provision #27 · bootstrap on fresh device #31.
