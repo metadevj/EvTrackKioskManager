@@ -64,39 +64,55 @@ data class ReleaseMeta(
 class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
 
     /**
-     * Discover the latest published build of [flavour] on [channel], or `null` if that combination is
-     * not published or the fetch fails.
+     * What ARCS has for [flavour] on [channel]: a release, no release (the channel or this flavour's
+     * file is not published yet: ARCS leaves an unreleased channel out of the catalogue), or a failed
+     * lookup. Kept apart so the UI can say "no release yet" instead of an outage.
      *
      * [channel] keeps the caller-facing names this app has always used: "latest" for the stable
      * channel, "beta" for beta.
+     */
+    suspend fun lookUp(
+        flavour: Flavour,
+        channel: String,
+        app: ManagedApp = ManagedApp.FRONTDESK,
+    ): ChannelLookup {
+        if (!ArcsCredentials.isConfigured()) {
+            Log.e(TAG, "No ARCS licence configured - set arcs.licenseJwt in local.properties")
+            return ChannelLookup.Failed("no ARCS licence in this build")
+        }
+        return try {
+            val arcsChannel = arcs.channels(app.product)[arcsChannelName(channel)]
+                ?: return ChannelLookup.NoRelease
+            val file = arcsChannel.files.firstOrNull { it.isEida == flavour.eida }
+                ?: return ChannelLookup.NoRelease
+            val (version, build) = splitVersion(arcsChannel.version)
+                ?: return ChannelLookup.Failed("ARCS version '${arcsChannel.version}' is not MAJOR.MINOR.BUILD")
+            ChannelLookup.Found(
+                ReleaseMeta(
+                    version = version,
+                    build = build,
+                    sha256 = file.sha256,
+                    downloadUrl = file.url,
+                )
+            )
+        } catch (e: ArcsException) {
+            Log.w(TAG, "ARCS lookup failed for ${app.displayName} ${flavour.name}/$channel: ${e.message}")
+            ChannelLookup.Failed(e.message ?: "ARCS lookup failed")
+        } catch (e: Exception) {
+            Log.e(TAG, "ARCS lookup failed for ${app.displayName} ${flavour.name}/$channel", e)
+            ChannelLookup.Failed(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * The latest published build of [flavour] on [channel], or `null` if that combination is not
+     * published or the fetch fails. See [lookUp] to tell those apart.
      */
     suspend fun fetchLatest(
         flavour: Flavour,
         channel: String,
         app: ManagedApp = ManagedApp.FRONTDESK,
-    ): ReleaseMeta? {
-        if (!ArcsCredentials.isConfigured()) {
-            Log.e(TAG, "No ARCS licence configured - set arcs.licenseJwt in local.properties")
-            return null
-        }
-        return try {
-            val arcsChannel = arcs.channels(app.product)[arcsChannelName(channel)] ?: return null
-            val file = arcsChannel.files.firstOrNull { it.isEida == flavour.eida } ?: return null
-            val (version, build) = splitVersion(arcsChannel.version) ?: return null
-            ReleaseMeta(
-                version = version,
-                build = build,
-                sha256 = file.sha256,
-                downloadUrl = file.url,
-            )
-        } catch (e: ArcsException) {
-            Log.w(TAG, "ARCS lookup failed for ${app.displayName} ${flavour.name}/$channel: ${e.message}")
-            null
-        } catch (e: Exception) {
-            Log.e(TAG, "ARCS lookup failed for ${app.displayName} ${flavour.name}/$channel", e)
-            null
-        }
-    }
+    ): ReleaseMeta? = (lookUp(flavour, channel, app) as? ChannelLookup.Found)?.meta
 
     /** Legacy convenience: latest of the [Flavour.NORMAL] flavour on [channel]. */
     suspend fun fetchLatest(channel: String): ReleaseMeta? = fetchLatest(Flavour.NORMAL, channel)
@@ -151,4 +167,16 @@ class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
             return version.substring(0, cut) to version.substring(cut + 1)
         }
     }
+}
+
+/** The answer to [CdnClient.lookUp]. */
+sealed interface ChannelLookup {
+    /** ARCS has [meta] on the channel. */
+    data class Found(val meta: ReleaseMeta) : ChannelLookup
+
+    /** The channel, or this flavour on it, has no release yet. */
+    data object NoRelease : ChannelLookup
+
+    /** The lookup failed: no licence, ARCS unreachable or refusing, or a malformed answer. */
+    data class Failed(val reason: String) : ChannelLookup
 }

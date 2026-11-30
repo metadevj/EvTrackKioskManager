@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import com.evtrack.kioskmanager.cdn.CdnClient
+import com.evtrack.kioskmanager.cdn.ChannelLookup
 import com.evtrack.kioskmanager.cdn.Flavour
 import com.evtrack.kioskmanager.cdn.ManagedApp
 import com.evtrack.kioskmanager.cdn.ReleaseMeta
@@ -69,6 +70,13 @@ class UpdateManager(
         channel: String,
         app: ManagedApp = ManagedApp.FRONTDESK,
     ): ReleaseMeta? = cdn.fetchLatest(flavour, channel, app)
+
+    /** Like [checkForUpdate], but tells "no release yet" apart from a failed lookup. */
+    suspend fun lookUpChannel(
+        flavour: Flavour,
+        channel: String,
+        app: ManagedApp = ManagedApp.FRONTDESK,
+    ): ChannelLookup = cdn.lookUp(flavour, channel, app)
 
     /** Legacy: latest release of the Normal flavour for [variant] ("latest" | "beta"). */
     suspend fun checkForUpdate(variant: String): ReleaseMeta? = cdn.fetchLatest(variant)

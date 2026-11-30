@@ -27,6 +27,7 @@
     <string name="channel_on_arcs">%1$s (ARCS): %2$s</string>
     <string name="arcs_checking">checking…</string>
     <string name="arcs_unavailable">unavailable</string>
+    <string name="arcs_no_release">no release yet</string>
     <string name="install_main">Install Main</string>
     <string name="install_beta">Install Beta</string>
     <string name="check_arcs_again">Check ARCS again</string>

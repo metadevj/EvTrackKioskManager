@@ -10,9 +10,9 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.evtrack.kioskmanager.cdn.ChannelLookup
 import com.evtrack.kioskmanager.cdn.Flavour
 import com.evtrack.kioskmanager.cdn.ManagedApp
-import com.evtrack.kioskmanager.cdn.ReleaseMeta
 import com.evtrack.kioskmanager.cdn.arcs.ArcsCredentials
 import com.evtrack.kioskmanager.update.UpdateManager
 import kotlinx.coroutines.CancellationException
@@ -63,6 +63,12 @@ class MainActivity : AppCompatActivity() {
 
     /** The ARCS lookup for the install page, replaced whenever that page is opened again. */
     private var lookupJob: Job? = null
+
+    /** Channels ("latest", "beta") with a release to install; their Install buttons are enabled. */
+    private val installable = mutableSetOf<String>()
+
+    /** True while an operation runs; every action button is disabled. */
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -215,6 +221,8 @@ class MainActivity : AppCompatActivity() {
      * because at first boot the network may not be up yet.
      */
     private fun lookUpChannels() {
+        installable.clear()
+        updateButtons()
         setChannelText("latest", getString(R.string.arcs_checking))
         setChannelText("beta", getString(R.string.arcs_checking))
         if (!ArcsCredentials.isConfigured()) {
@@ -226,28 +234,43 @@ class MainActivity : AppCompatActivity() {
             return
         }
         lookupJob = lifecycleScope.launch {
+            // Retry only failures: "no release yet" is an answer, not a network that is still coming up.
             repeat(10) {
                 val main = check("latest")
                 val beta = check("beta")
                 setChannelVersion("latest", main)
                 setChannelVersion("beta", beta)
-                if (main != null || beta != null) return@launch
+                if (main !is ChannelLookup.Failed && beta !is ChannelLookup.Failed) return@launch
                 delay(3000)
             }
         }
     }
 
-    private suspend fun check(channel: String): ReleaseMeta? = try {
-        updateManager.checkForUpdate(flavour, channel, app)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        setStatus("Check failed (${channelName(channel)}): ${e.message}")
-        null
+    private suspend fun check(channel: String): ChannelLookup {
+        val result = try {
+            updateManager.lookUpChannel(flavour, channel, app)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ChannelLookup.Failed(e.message ?: e.javaClass.simpleName)
+        }
+        if (result is ChannelLookup.Failed) setStatus("Check failed (${channelName(channel)}): ${result.reason}")
+        return result
     }
 
-    private fun setChannelVersion(channel: String, meta: ReleaseMeta?) =
-        setChannelText(channel, meta?.versionBuild ?: getString(R.string.arcs_unavailable))
+    /** Show what ARCS has on [channel], and enable its Install button only when there is a release. */
+    private fun setChannelVersion(channel: String, lookup: ChannelLookup) {
+        setChannelText(
+            channel,
+            when (lookup) {
+                is ChannelLookup.Found -> lookup.meta.versionBuild
+                ChannelLookup.NoRelease -> getString(R.string.arcs_no_release)
+                is ChannelLookup.Failed -> getString(R.string.arcs_unavailable)
+            },
+        )
+        if (lookup is ChannelLookup.Found) installable += channel else installable -= channel
+        updateButtons()
+    }
 
     private fun setChannelText(channel: String, value: String) {
         val view = if (channel == "beta") txtBeta else txtMain
@@ -291,7 +314,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Enable/disable the action buttons and show/hide the progress bar for a running op. */
     private fun setBusy(busy: Boolean) {
-        for (b in listOf(btnInstallMain, btnInstallBeta, btnCheck, btnRollback)) b.isEnabled = !busy
+        this.busy = busy
+        updateButtons()
         btnCancel.visibility = if (busy) View.VISIBLE else View.GONE
         if (busy) {
             progressDownload.isIndeterminate = true
@@ -299,6 +323,14 @@ class MainActivity : AppCompatActivity() {
         } else {
             progressDownload.visibility = View.GONE
         }
+    }
+
+    /** Action buttons: all off while busy; an Install button also needs a release on its channel. */
+    private fun updateButtons() {
+        btnInstallMain.isEnabled = !busy && "latest" in installable
+        btnInstallBeta.isEnabled = !busy && "beta" in installable
+        btnCheck.isEnabled = !busy
+        btnRollback.isEnabled = !busy
     }
 
     /** Abort the running operation (e.g. a stuck download). */
@@ -320,11 +352,15 @@ class MainActivity : AppCompatActivity() {
         setStatus("Resolving $label…")
         currentJob = lifecycleScope.launch {
             try {
-                val meta = check(channel)
-                setChannelVersion(channel, meta)
-                if (meta == null) {
-                    setStatus("No $label release found on ARCS.")
-                    return@launch
+                val lookup = check(channel)
+                setChannelVersion(channel, lookup)
+                val meta = when (lookup) {
+                    is ChannelLookup.Found -> lookup.meta
+                    ChannelLookup.NoRelease -> {
+                        setStatus("$label has no release on ARCS yet.")
+                        return@launch
+                    }
+                    is ChannelLookup.Failed -> return@launch // check() already put the reason in the status
                 }
                 val result = updateManager.updateTo(meta, target) { read, total ->
                     runOnUiThread { onDownloadProgress(meta.versionBuild, read, total) }
