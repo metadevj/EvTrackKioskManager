@@ -1,5 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material3 DayNight, no action bar. Deliberately plain. -->
-    <style name="Theme.EvTrackKioskManager" parent="Theme.Material3.DayNight.NoActionBar" />
+    <!-- Material3 DayNight in EvTrackAxLobby's EvTrack colours and Open Sans (colors.xml, values-night/colors.xml). -->
+    <style name="Theme.EvTrackKioskManager" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorOnPrimary">@color/brand_on_primary</item>
+        <item name="colorPrimaryContainer">@color/brand_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/brand_on_primary_container</item>
+        <item name="colorSecondary">@color/brand_primary</item>
+        <item name="colorOnSecondary">@color/brand_on_primary</item>
+        <item name="android:colorBackground">@color/brand_background</item>
+        <item name="colorOnBackground">@color/brand_on_background</item>
+        <item name="colorSurface">@color/brand_background</item>
+        <item name="colorOnSurface">@color/brand_on_background</item>
+        <item name="colorOnSurfaceVariant">@color/brand_on_background_muted</item>
+        <item name="colorOutline">@color/brand_outline</item>
+        <item name="android:windowBackground">@drawable/bg_brand</item>
+        <item name="android:statusBarColor">@color/brand_background</item>
+        <item name="android:fontFamily">@font/opensans</item>
+        <item name="fontFamily">@font/opensans</item>
+        <!-- Material's text appearances name their own font, so buttons and titles get Open Sans here. -->
+        <item name="textAppearanceLabelLarge">@style/TextAppearance.EvTrack.Button</item>
+        <item name="textAppearanceTitleLarge">@style/TextAppearance.EvTrack.Title</item>
+        <item name="textAppearanceBodyLarge">@style/TextAppearance.EvTrack.Body</item>
+        <item name="textAppearanceBodyMedium">@style/TextAppearance.EvTrack.BodyMedium</item>
+    </style>
+
+    <style name="TextAppearance.EvTrack.Button" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">@font/opensans_semibold</item>
+        <item name="fontFamily">@font/opensans_semibold</item>
+    </style>
+
+    <style name="TextAppearance.EvTrack.Title" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">@font/opensans_semibold</item>
+        <item name="fontFamily">@font/opensans_semibold</item>
+    </style>
+
+    <style name="TextAppearance.EvTrack.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:fontFamily">@font/opensans_regular</item>
+        <item name="fontFamily">@font/opensans_regular</item>
+    </style>
+
+    <style name="TextAppearance.EvTrack.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/opensans_regular</item>
+        <item name="fontFamily">@font/opensans_regular</item>
+    </style>
 </resources>

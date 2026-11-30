@@ -1,0 +1,54 @@
+<!-- The EvTrack wordmark for a dark background, from EvTrackAxLobby (ui-kit evtrack_logo_dark_bg.xml). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="73dp"
+    android:height="15dp"
+    android:viewportWidth="73"
+    android:viewportHeight="15">
+    <group
+        android:scaleX="0.025"
+        android:scaleY="0.025"
+        android:translateX="16.5"
+        android:translateY="7.5">
+        <path
+            android:fillAlpha="0.9"
+            android:strokeColor="#FF2AB17A"
+            android:strokeAlpha="0.9"
+            android:strokeWidth="20"
+            android:pathData="M-120-120h120c66.27 0 120 53.73 120 120v0c0 66.27-53.73 120-120 120h-120c-66.27 0-120-53.73-120-120v0c0-66.27 53.73-120 120-120Z"/>
+        <group
+            android:translateX="-80"
+            android:translateY="60">
+            <path
+                android:fillAlpha="0.9"
+                android:strokeColor="#FF67CEF5"
+                android:strokeAlpha="0.9"
+                android:strokeWidth="20"
+                android:pathData="M-120-120h120c66.27 0 120 53.73 120 120v0c0 66.27-53.73 120-120 120h-120c-66.27 0-120-53.73-120-120v0c0-66.27 53.73-120 120-120Z"/>
+        </group>
+    </group>
+    <group>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M25.8 10.2V4.91h5.36v1.13h-3.89v0.87h3.69v1.13h-3.69v1.03h3.94v1.13z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M36.15 10.2H34.48L31.8 4.91h1.6l1.93 3.98 1.92-3.98h1.59z"/>
+    </group>
+    <group>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M41.92 5.35v4.85h-0.48V5.35H39.03V4.91h5.3v0.44z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M45.85 7.94V10.2H45.37V4.91h2.64q0.61 0 1.03 0.09 0.43 0.09 0.71 0.29 0.28 0.19 0.4 0.47 0.13 0.29 0.13 0.67 0 0.59-0.31 0.95-0.31 0.35-1.01 0.49l1.81 2.33h-0.6l-1.71-2.28q-0.11 0.01-0.22 0.01-0.11 0-0.23 0.01zM49.78 6.43q0-0.34-0.12-0.55Q49.54 5.67 49.27 5.55 49.01 5.44 48.57 5.4 48.13 5.36 47.49 5.36h-1.64v2.13h1.63q0.64 0 1.07-0.04 0.44-0.04 0.72-0.15 0.27-0.12 0.39-0.32 0.12-0.21 0.12-0.55z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M56.79 10.2L56.07 8.81h-3.6l-0.73 1.39h-0.53l2.77-5.29h0.57l2.77 5.29zM54.27 5.37L52.7 8.36h3.13z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M63.72 9.78q-0.28 0.12-0.56 0.21-0.27 0.1-0.56 0.17-0.29 0.07-0.62 0.11-0.32 0.04-0.7 0.04-0.47 0-0.91-0.08Q59.94 10.15 59.57 10 59.19 9.84 58.89 9.62 58.59 9.39 58.37 9.08 58.15 8.78 58.03 8.4 57.92 8.01 57.92 7.56q0-0.45 0.11-0.84 0.12-0.38 0.34-0.68 0.22-0.3 0.52-0.54 0.3-0.23 0.68-0.38 0.37-0.15 0.8-0.23 0.43-0.08 0.91-0.08 0.38 0 0.7 0.04 0.32 0.04 0.62 0.11 0.29 0.07 0.56 0.16 0.27 0.09 0.56 0.21V5.91Q63.5 5.77 63.25 5.65 62.99 5.52 62.7 5.43 62.41 5.34 62.08 5.29q-0.33-0.05-0.71-0.06-0.76 0-1.32 0.17-0.56 0.17-0.92 0.47-0.36 0.3-0.54 0.73-0.17 0.43-0.18 0.96 0 0.53 0.18 0.96 0.18 0.43 0.54 0.73 0.37 0.3 0.92 0.47 0.56 0.16 1.32 0.16 0.38 0 0.72-0.05 0.34-0.05 0.63-0.15 0.3-0.09 0.54-0.21 0.25-0.12 0.46-0.26v0.57z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M65.63 7.4l3.94-2.49h0.67l-3.88 2.54 4.12 2.75H69.66L65.63 7.5V10.2H65.14V4.91h0.49z"/>
+    </group>
+</vector>

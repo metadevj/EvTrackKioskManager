@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="evtrack_primary">#1565C0</color>
+    <!--
+      EvTrackAxLobby's "EvTrack" theme preset (core config/Theme.kt): accent #009BCC on grey-50.
+      The accent is darkened to #007DA6 for filled buttons so white text on it stays above 4.5:1
+      (#009BCC with white is 3.1:1). The background end is grey-50 blended 12% toward the accent,
+      as Lobby's gradient (ui/theme/Derive.kt).
+    -->
+    <color name="brand_primary">#FF007DA6</color>
+    <color name="brand_on_primary">#FFFFFFFF</color>
+    <color name="brand_primary_container">#FFCCEEF8</color>
+    <color name="brand_on_primary_container">#FF00344A</color>
+    <color name="brand_background">#FFF9FAFB</color>
+    <color name="brand_background_end">#FFDBEFF5</color>
+    <color name="brand_on_background">#FF111827</color>
+    <color name="brand_on_background_muted">#FF4B5563</color>
+    <color name="brand_outline">#FF9CA3AF</color>
 </resources>

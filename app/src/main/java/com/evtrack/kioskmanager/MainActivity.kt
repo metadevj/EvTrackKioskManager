@@ -68,6 +68,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById(R.id.toolbar))
+        // The toolbar draws the EvTrack logo and the app name itself.
+        supportActionBar?.setDisplayShowTitleEnabled(false)
 
         updateManager = UpdateManager(applicationContext)
 
