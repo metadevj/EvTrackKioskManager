@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.evtrack.kioskmanager.AdminReceiver
 import com.evtrack.kioskmanager.cdn.CdnClient
+import com.evtrack.kioskmanager.cdn.ManagedApp
 
 /**
  * Applies the kiosk lockdown as Device Owner.
@@ -38,7 +39,8 @@ class LockdownManager(private val context: Context) {
             Log.w(TAG, "Not Device Owner; cannot set lock-task allowlist")
             return
         }
-        val allow = arrayOf(CdnClient.MANAGED_PACKAGE, context.packageName)
+        // AxLobby too, so it can run while the kiosk is pinned when it is installed.
+        val allow = arrayOf(CdnClient.MANAGED_PACKAGE, ManagedApp.AXLOBBY.packageName, context.packageName)
         dpm.setLockTaskPackages(admin, allow)
         dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         Log.i(TAG, "Lock-task allowlist set: ${allow.joinToString()}")

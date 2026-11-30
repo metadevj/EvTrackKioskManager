@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Three pages, one shown at a time (MainActivity.Page): pick the app, pick its flavour, then
+  install from Main or Beta.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -38,113 +43,137 @@
             app:layout_constraintEnd_toEndOf="parent">
 
             <TextView
+                android:id="@+id/txtPageTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/app_name"
+                android:text="@string/page_choose_app"
                 android:textSize="22sp"
                 android:textStyle="bold"
                 android:paddingBottom="12dp" />
 
-            <!-- Status rows -->
-
-            <TextView
-                android:id="@+id/txtInstalled"
+            <!-- Page 1: the app -->
+            <LinearLayout
+                android:id="@+id/pageApp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Installed (com.evtrack.frontdesk): …"
-                android:textSize="16sp"
-                android:paddingBottom="4dp" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/txtNormalMain"
+                <Button
+                    android:id="@+id/btnAppFrontDesk"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="88dp"
+                    tools:text="FrontDesk" />
+
+                <Button
+                    android:id="@+id/btnAppLobby"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="88dp"
+                    tools:text="AxLobby" />
+            </LinearLayout>
+
+            <!-- Page 2: the flavour -->
+            <LinearLayout
+                android:id="@+id/pageFlavour"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="FrontDesk — Main (CDN): …"
-                android:textSize="16sp"
-                android:paddingBottom="4dp" />
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <TextView
-                android:id="@+id/txtNormalBeta"
+                <Button
+                    android:id="@+id/btnFlavourNormal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="88dp"
+                    android:text="@string/flavour_standard" />
+
+                <Button
+                    android:id="@+id/btnFlavourEida"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="88dp"
+                    android:text="@string/flavour_eida" />
+            </LinearLayout>
+
+            <!-- Page 3: install -->
+            <LinearLayout
+                android:id="@+id/pageInstall"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="FrontDesk — Beta (CDN): …"
-                android:textSize="16sp"
-                android:paddingBottom="4dp" />
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <TextView
-                android:id="@+id/txtEidaMain"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="FrontDesk Eida — Main (CDN): …"
-                android:textSize="16sp"
-                android:paddingBottom="4dp" />
+                <TextView
+                    android:id="@+id/txtInstalled"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    tools:text="Installed: …"
+                    android:textSize="16sp"
+                    android:paddingBottom="12dp" />
 
-            <TextView
-                android:id="@+id/txtEidaBeta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="FrontDesk Eida — Beta (CDN): …"
-                android:textSize="16sp"
-                android:paddingBottom="12dp" />
+                <TextView
+                    android:id="@+id/txtMain"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    tools:text="Main (ARCS): …"
+                    android:textSize="16sp" />
 
-            <!-- Actions -->
-            <Button
-                android:id="@+id/btnCheck"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Check for update" />
+                <Button
+                    android:id="@+id/btnInstallMain"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/install_main" />
 
-            <Button
-                android:id="@+id/btnNormalMain"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Install FrontDesk — Main" />
+                <TextView
+                    android:id="@+id/txtBeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    tools:text="Beta (ARCS): …"
+                    android:textSize="16sp" />
 
-            <Button
-                android:id="@+id/btnNormalBeta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Install FrontDesk — Beta" />
+                <Button
+                    android:id="@+id/btnInstallBeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/install_beta" />
 
-            <Button
-                android:id="@+id/btnEidaMain"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Install FrontDesk Eida — Main" />
+                <Button
+                    android:id="@+id/btnCheck"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/check_arcs_again" />
 
-            <Button
-                android:id="@+id/btnEidaBeta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Install FrontDesk Eida — Beta" />
+                <!-- FrontDesk only: AxLobby rolls itself back when an install fails. -->
+                <Button
+                    android:id="@+id/btnRollback"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/rollback_last_good" />
 
-            <Button
-                android:id="@+id/btnRollback"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Rollback (last known good)" />
+                <ProgressBar
+                    android:id="@+id/progressDownload"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:max="100"
+                    android:visibility="gone" />
 
-            <!--
-              Maintenance only. Device Owner cannot be undone over adb, so without this a tablet
-              can only be freed by a factory reset. Confirmed before it acts.
-            -->
-
-            <ProgressBar
-                android:id="@+id/progressDownload"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:max="100"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/btnCancel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Cancel"
-                android:visibility="gone" />
+                <Button
+                    android:id="@+id/btnCancel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/cancel"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/txtStatus"
@@ -153,7 +182,7 @@
                 android:paddingTop="16dp"
                 android:textSize="14sp"
                 android:fontFamily="monospace"
-                android:text="Ready." />
+                android:text="@string/status_ready" />
 
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>

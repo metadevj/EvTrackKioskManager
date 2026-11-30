@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import com.evtrack.kioskmanager.cdn.CdnClient
 import com.evtrack.kioskmanager.cdn.Flavour
+import com.evtrack.kioskmanager.cdn.ManagedApp
 import com.evtrack.kioskmanager.cdn.ReleaseMeta
 import java.io.File
 
@@ -19,7 +20,8 @@ data class UpdateResult(
  * Orchestrates the managed app's lifecycle: discover -> download -> verify ->
  * snapshot last-known-good -> install, with rollback on failure.
  *
- * APK working set lives under `filesDir/apks/`:
+ * APK working set lives under `filesDir/apks/` for FrontDesk and `filesDir/apks/<package>/` for any
+ * other [ManagedApp], so a rollback only ever reinstalls the same app:
  *   - current.apk    : the APK we most recently installed
  *   - last_good.apk  : snapshot of the previously-installed APK, for rollback
  *
@@ -33,9 +35,14 @@ class UpdateManager(
     private val installer = ApkInstaller(context)
     private val downloader = ApkDownloader()
 
-    private val apkDir: File by lazy { File(context.filesDir, "apks").apply { mkdirs() } }
-    private val currentApk get() = File(apkDir, "current.apk")
-    private val lastGoodApk get() = File(apkDir, "last_good.apk")
+    /** FrontDesk keeps the original location, so its existing last-known-good survives the update. */
+    private fun apkDir(app: ManagedApp): File {
+        val root = File(context.filesDir, "apks")
+        val dir = if (app == ManagedApp.FRONTDESK) root else File(root, app.packageName)
+        return dir.apply { mkdirs() }
+    }
+    private fun currentApk(app: ManagedApp) = File(apkDir(app), "current.apk")
+    private fun lastGoodApk(app: ManagedApp) = File(apkDir(app), "last_good.apk")
 
     /** Package name of the managed kiosk app. */
     val managedPackage: String = CdnClient.MANAGED_PACKAGE
@@ -56,9 +63,12 @@ class UpdateManager(
         }
     }
 
-    /** Discover the latest release of [flavour] on [channel] ("latest" | "beta"). */
-    suspend fun checkForUpdate(flavour: Flavour, channel: String): ReleaseMeta? =
-        cdn.fetchLatest(flavour, channel)
+    /** Discover the latest release of [app] in [flavour] on [channel] ("latest" | "beta"). */
+    suspend fun checkForUpdate(
+        flavour: Flavour,
+        channel: String,
+        app: ManagedApp = ManagedApp.FRONTDESK,
+    ): ReleaseMeta? = cdn.fetchLatest(flavour, channel, app)
 
     /** Legacy: latest release of the Normal flavour for [variant] ("latest" | "beta"). */
     suspend fun checkForUpdate(variant: String): ReleaseMeta? = cdn.fetchLatest(variant)
@@ -144,14 +154,16 @@ class UpdateManager(
     }
 
     /**
-     * Download, verify, snapshot last-known-good, then install [meta].
-     * On install failure, automatically attempts [rollback].
+     * Download, verify, snapshot last-known-good, then install [meta], a release of [app].
+     * On install failure, automatically attempts [rollback] of the same app.
      */
     suspend fun updateTo(
         meta: ReleaseMeta,
+        app: ManagedApp = ManagedApp.FRONTDESK,
         onProgress: ((bytesRead: Long, total: Long) -> Unit)? = null,
     ): UpdateResult {
         // 1. Download + verify SHA-256 into current.apk.
+        val currentApk = currentApk(app)
         val dl = downloader.download(meta.downloadUrl, currentApk, meta.sha256, onProgress)
         if (dl.isFailure) {
             return UpdateResult(false, "Download/verify failed: ${dl.exceptionOrNull()?.message}")
@@ -159,17 +171,17 @@ class UpdateManager(
 
         // 2. BEFORE installing, snapshot the currently-installed APK as last-known-good.
         //    (Only if the managed app is actually installed and its base.apk is readable.)
-        snapshotInstalledAsLastGood()
+        snapshotInstalledAsLastGood(app)
 
         // 3. Install.
         val outcome = installer.install(currentApk)
         if (outcome.success) {
-            return UpdateResult(true, "Installed ${meta.versionBuild}")
+            return UpdateResult(true, "Installed ${app.displayName} ${meta.versionBuild}")
         }
 
         // 4. Install failed — try to roll back to last-known-good.
-        Log.w(TAG, "Install of ${meta.versionBuild} failed (status=${outcome.status}); attempting rollback")
-        val rolledBack = rollback()
+        Log.w(TAG, "Install of ${app.displayName} ${meta.versionBuild} failed (status=${outcome.status}); attempting rollback")
+        val rolledBack = rollback(app)
         return UpdateResult(
             success = false,
             message = "Install failed: ${outcome.message}" +
@@ -178,10 +190,11 @@ class UpdateManager(
         )
     }
 
-    /** Reinstall last_good.apk if we have one. Returns true on success. */
-    suspend fun rollback(): Boolean {
+    /** Reinstall [app]'s last_good.apk if we have one. Returns true on success. */
+    suspend fun rollback(app: ManagedApp = ManagedApp.FRONTDESK): Boolean {
+        val lastGoodApk = lastGoodApk(app)
         if (!lastGoodApk.exists()) {
-            Log.w(TAG, "No last_good.apk to roll back to")
+            Log.w(TAG, "No last_good.apk of ${app.displayName} to roll back to")
             return false
         }
         val outcome = installer.install(lastGoodApk)
@@ -190,21 +203,22 @@ class UpdateManager(
     }
 
     /**
-     * Copy the currently-installed managed app's base APK to last_good.apk, so we can
+     * Copy [app]'s currently-installed base APK to its last_good.apk, so we can
      * reinstall it if a new install misbehaves. Best-effort: silently no-ops if the
      * app isn't installed or its source dir isn't readable.
      */
-    private fun snapshotInstalledAsLastGood() {
+    private fun snapshotInstalledAsLastGood(app: ManagedApp) {
+        val lastGoodApk = lastGoodApk(app)
         try {
             val pm = context.packageManager
-            val appInfo = pm.getApplicationInfo(managedPackage, 0)
+            val appInfo = pm.getApplicationInfo(app.packageName, 0)
             val baseApk = File(appInfo.sourceDir)
             if (baseApk.exists() && baseApk.canRead()) {
                 baseApk.copyTo(lastGoodApk, overwrite = true)
                 Log.i(TAG, "Snapshotted last-known-good from ${baseApk.path} (${lastGoodApk.length()} bytes)")
             }
         } catch (e: PackageManager.NameNotFoundException) {
-            Log.i(TAG, "Managed app not installed yet — no last-known-good snapshot")
+            Log.i(TAG, "${app.displayName} not installed yet — no last-known-good snapshot")
         } catch (e: Exception) {
             Log.w(TAG, "Could not snapshot last-known-good", e)
         }

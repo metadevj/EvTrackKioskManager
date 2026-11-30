@@ -1,6 +1,5 @@
 package com.evtrack.kioskmanager
 
-import android.app.AlertDialog
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.os.Bundle
@@ -8,12 +7,13 @@ import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.evtrack.kioskmanager.cdn.Flavour
-import com.evtrack.kioskmanager.lockdown.LockdownManager
-import com.evtrack.kioskmanager.cdn.arcs.ArcsCredentials
+import com.evtrack.kioskmanager.cdn.ManagedApp
 import com.evtrack.kioskmanager.cdn.ReleaseMeta
+import com.evtrack.kioskmanager.cdn.arcs.ArcsCredentials
 import com.evtrack.kioskmanager.update.UpdateManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -21,49 +21,48 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Simple manual control surface for the kiosk manager (v1).
+ * Manual control surface for the kiosk manager, as three pages:
  *
- * Shows Device Owner status, the installed managed-app version, and the ARCS version of
- * every installable option — both channels (Main = "latest", Beta) for both flavours
- * (Normal + Eida). Each option has its own install button; they all install the same
- * package ([UpdateManager.managedPackage]) and are therefore mutually exclusive.
- * Deliberately plain and readable — server-push (issue #26) reuses the same
- * UpdateManager entry points.
+ * 1. the app: FrontDesk or AxLobby, each with its installed version;
+ * 2. the flavour: Standard, or Eida (the build with the Emirates ID card reader);
+ * 3. install: Main ("latest") or Beta, each with the version ARCS has on that channel.
+ *
+ * The flavours and channels of one app all install the same package, so they replace each other.
+ * Rollback is FrontDesk's; an AxLobby install that fails rolls itself back. Back goes up one page,
+ * except while an operation runs. Server-push (issue #26) reuses the same UpdateManager entry points.
  */
 class MainActivity : AppCompatActivity() {
 
+    private enum class Page { APP, FLAVOUR, INSTALL }
+
     private lateinit var updateManager: UpdateManager
 
-    private lateinit var txtInstalled: TextView
-    private lateinit var txtStatus: TextView
+    private lateinit var txtPageTitle: TextView
+    private lateinit var pages: Map<Page, View>
 
-    private lateinit var progressDownload: ProgressBar
+    private lateinit var btnAppFrontDesk: Button
+    private lateinit var btnAppLobby: Button
+
+    private lateinit var txtInstalled: TextView
+    private lateinit var txtMain: TextView
+    private lateinit var txtBeta: TextView
+    private lateinit var btnInstallMain: Button
+    private lateinit var btnInstallBeta: Button
     private lateinit var btnCheck: Button
     private lateinit var btnRollback: Button
     private lateinit var btnCancel: Button
+    private lateinit var progressDownload: ProgressBar
+    private lateinit var txtStatus: TextView
 
-    /** One installable {flavour × channel} choice, bound to a version row + install button. */
-    private data class InstallOption(
-        val flavour: Flavour,
-        val channel: String,        // "latest" (Main) | "beta"
-        val label: String,          // e.g. "FrontDesk — Main"
-        val versionViewId: Int,
-        val buttonViewId: Int,
-    )
-
-    /** The four options, in display order. */
-    private val options = listOf(
-        InstallOption(Flavour.NORMAL, "latest", "FrontDesk — Main", R.id.txtNormalMain, R.id.btnNormalMain),
-        InstallOption(Flavour.NORMAL, "beta", "FrontDesk — Beta", R.id.txtNormalBeta, R.id.btnNormalBeta),
-        InstallOption(Flavour.EIDA, "latest", "FrontDesk Eida — Main", R.id.txtEidaMain, R.id.btnEidaMain),
-        InstallOption(Flavour.EIDA, "beta", "FrontDesk Eida — Beta", R.id.txtEidaBeta, R.id.btnEidaBeta),
-    )
-
-    /** Install buttons, so [setBusy] can enable/disable them together. */
-    private val optionButtons = mutableListOf<Button>()
+    private var page = Page.APP
+    private var app = ManagedApp.FRONTDESK
+    private var flavour = Flavour.NORMAL
 
     /** The currently-running operation, so Cancel can abort a stuck download. */
     private var currentJob: Job? = null
+
+    /** The ARCS lookup for the install page, replaced whenever that page is opened again. */
+    private var lookupJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,47 +71,53 @@ class MainActivity : AppCompatActivity() {
 
         updateManager = UpdateManager(applicationContext)
 
-        txtInstalled = findViewById(R.id.txtInstalled)
-        txtStatus = findViewById(R.id.txtStatus)
+        txtPageTitle = findViewById(R.id.txtPageTitle)
+        pages = mapOf(
+            Page.APP to findViewById(R.id.pageApp),
+            Page.FLAVOUR to findViewById(R.id.pageFlavour),
+            Page.INSTALL to findViewById(R.id.pageInstall),
+        )
 
-        progressDownload = findViewById(R.id.progressDownload)
+        btnAppFrontDesk = findViewById(R.id.btnAppFrontDesk)
+        btnAppLobby = findViewById(R.id.btnAppLobby)
+        btnAppFrontDesk.setOnClickListener { onAppChosen(ManagedApp.FRONTDESK) }
+        btnAppLobby.setOnClickListener { onAppChosen(ManagedApp.AXLOBBY) }
+
+        findViewById<Button>(R.id.btnFlavourNormal).setOnClickListener { onFlavourChosen(Flavour.NORMAL) }
+        findViewById<Button>(R.id.btnFlavourEida).setOnClickListener { onFlavourChosen(Flavour.EIDA) }
+
+        txtInstalled = findViewById(R.id.txtInstalled)
+        txtMain = findViewById(R.id.txtMain)
+        txtBeta = findViewById(R.id.txtBeta)
+        btnInstallMain = findViewById(R.id.btnInstallMain)
+        btnInstallBeta = findViewById(R.id.btnInstallBeta)
         btnCheck = findViewById(R.id.btnCheck)
         btnRollback = findViewById(R.id.btnRollback)
         btnCancel = findViewById(R.id.btnCancel)
+        progressDownload = findViewById(R.id.progressDownload)
+        txtStatus = findViewById(R.id.txtStatus)
 
-        for (opt in options) {
-            val btn = findViewById<Button>(opt.buttonViewId)
-            optionButtons.add(btn)
-            btn.setOnClickListener { onInstall(opt) }
-        }
-
+        btnInstallMain.setOnClickListener { onInstall("latest") }
+        btnInstallBeta.setOnClickListener { onInstall("beta") }
         btnCheck.setOnClickListener { onCheck() }
         btnRollback.setOnClickListener { onRollback() }
         btnCancel.setOnClickListener { onCancel() }
 
-        refreshStatus()
-        autoCheckCdn()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = goBack()
+        })
+
+        page = savedInstanceState?.getString(KEY_PAGE)?.let { Page.valueOf(it) } ?: Page.APP
+        app = savedInstanceState?.getString(KEY_APP)?.let { ManagedApp.valueOf(it) } ?: ManagedApp.FRONTDESK
+        flavour = savedInstanceState?.getString(KEY_FLAVOUR)?.let { Flavour.valueOf(it) } ?: Flavour.NORMAL
+        show(page)
     }
 
-    /**
-     * Populate every option's ARCS version on launch (without the busy/disable UI) so the
-     * rows don't sit on "…". Retries for a while because at first boot the network may
-     * not be up yet.
-     */
-    private fun autoCheckCdn() {
-        lifecycleScope.launch {
-            repeat(10) {
-                var anyResolved = false
-                for (opt in options) {
-                    val meta = try { updateManager.checkForUpdate(opt.flavour, opt.channel) } catch (e: Exception) { null }
-                    setOptionVersion(opt, meta)
-                    if (meta != null) anyResolved = true
-                }
-                if (anyResolved) return@launch
-                for (opt in options) versionView(opt).text = "${opt.label} (ARCS): checking…"
-                delay(3000)
-            }
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_PAGE, page.name)
+        outState.putString(KEY_APP, app.name)
+        outState.putString(KEY_FLAVOUR, flavour.name)
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
@@ -120,47 +125,171 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean =
-        if (item.itemId == R.id.action_settings) {
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean = when (item.itemId) {
+        R.id.action_settings -> {
             startActivity(android.content.Intent(this, SettingsActivity::class.java))
             true
-        } else {
-            super.onOptionsItemSelected(item)
         }
+        android.R.id.home -> {
+            goBack()
+            true
+        }
+        else -> super.onOptionsItemSelected(item)
+    }
 
     override fun onResume() {
         super.onResume()
-        refreshStatus()
+        refreshInstalled()
     }
 
-    /** Refresh the local (non-network) status rows. */
-    private fun refreshStatus() {
-        val installed = updateManager.installedVersion()
-        txtInstalled.text = "Installed (${updateManager.managedPackage}): " +
-            (installed ?: "not installed")
+    // ---------------------------------------------------------------------------------------------
+    // Pages
+    // ---------------------------------------------------------------------------------------------
 
+    private fun onAppChosen(chosen: ManagedApp) {
+        app = chosen
+        show(Page.FLAVOUR)
     }
+
+    private fun onFlavourChosen(chosen: Flavour) {
+        flavour = chosen
+        show(Page.INSTALL)
+    }
+
+    /** One page up; leaves the app from the first page. Ignored while an operation runs. */
+    private fun goBack() {
+        if (currentJob?.isActive == true) {
+            setStatus("Busy - cancel the running operation first.")
+            return
+        }
+        when (page) {
+            Page.APP -> finish()
+            Page.FLAVOUR -> show(Page.APP)
+            Page.INSTALL -> show(Page.FLAVOUR)
+        }
+    }
+
+    private fun show(target: Page) {
+        page = target
+        for ((p, view) in pages) view.visibility = if (p == target) View.VISIBLE else View.GONE
+        supportActionBar?.setDisplayHomeAsUpEnabled(target != Page.APP)
+        txtPageTitle.text = when (target) {
+            Page.APP -> getString(R.string.page_choose_app)
+            Page.FLAVOUR -> getString(R.string.page_choose_build, app.displayName)
+            Page.INSTALL -> optionLabel()
+        }
+        lookupJob?.cancel()
+        setStatus(getString(R.string.status_ready))
+        refreshInstalled()
+        if (target == Page.INSTALL) {
+            btnRollback.visibility = if (app == ManagedApp.FRONTDESK) View.VISIBLE else View.GONE
+            lookUpChannels()
+        }
+    }
+
+    /** "AxLobby Eida", "FrontDesk". */
+    private fun optionLabel(): String =
+        if (flavour == Flavour.EIDA) "${app.displayName} Eida" else app.displayName
+
+    /** Installed versions: both apps on the first page, the chosen one on the install page. */
+    private fun refreshInstalled() {
+        btnAppFrontDesk.text = appButtonText(ManagedApp.FRONTDESK)
+        btnAppLobby.text = appButtonText(ManagedApp.AXLOBBY)
+        txtInstalled.text = getString(R.string.installed_package, app.packageName, installedText(app))
+    }
+
+    private fun appButtonText(a: ManagedApp) =
+        getString(R.string.app_with_installed, a.displayName, installedText(a))
+
+    private fun installedText(a: ManagedApp) =
+        updateManager.installedVersion(a.packageName) ?: getString(R.string.not_installed)
+
+    // ---------------------------------------------------------------------------------------------
+    // ARCS lookups
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Fill in what ARCS has on Main and Beta for the chosen app and flavour. Retries for a while
+     * because at first boot the network may not be up yet.
+     */
+    private fun lookUpChannels() {
+        setChannelText("latest", getString(R.string.arcs_checking))
+        setChannelText("beta", getString(R.string.arcs_checking))
+        if (!ArcsCredentials.isConfigured()) {
+            // Without this the page just reads "unavailable", which looks like an outage rather
+            // than a build that was never given a credential.
+            setChannelText("latest", getString(R.string.arcs_unavailable))
+            setChannelText("beta", getString(R.string.arcs_unavailable))
+            setStatus("No ARCS licence in this build - set arcs.licenseJwt in local.properties.")
+            return
+        }
+        lookupJob = lifecycleScope.launch {
+            repeat(10) {
+                val main = check("latest")
+                val beta = check("beta")
+                setChannelVersion("latest", main)
+                setChannelVersion("beta", beta)
+                if (main != null || beta != null) return@launch
+                delay(3000)
+            }
+        }
+    }
+
+    private suspend fun check(channel: String): ReleaseMeta? = try {
+        updateManager.checkForUpdate(flavour, channel, app)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        setStatus("Check failed (${channelName(channel)}): ${e.message}")
+        null
+    }
+
+    private fun setChannelVersion(channel: String, meta: ReleaseMeta?) =
+        setChannelText(channel, meta?.versionBuild ?: getString(R.string.arcs_unavailable))
+
+    private fun setChannelText(channel: String, value: String) {
+        val view = if (channel == "beta") txtBeta else txtMain
+        view.text = getString(R.string.channel_on_arcs, channelName(channel), value)
+    }
+
+    private fun channelName(channel: String) =
+        getString(if (channel == "beta") R.string.channel_beta else R.string.channel_main)
+
+    /** Check the chosen app and flavour on ARCS again (answers come from the 5 minute catalogue cache). */
+    private fun onCheck() {
+        lookupJob?.cancel()
+        setBusy(true)
+        setStatus("Checking ARCS…")
+        currentJob = lifecycleScope.launch {
+            try {
+                setChannelVersion("latest", check("latest"))
+                setChannelVersion("beta", check("beta"))
+                setStatus("Check complete.")
+            } catch (e: CancellationException) {
+                setStatus("Cancelled.")
+                throw e
+            } finally {
+                setBusy(false)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Operations
+    // ---------------------------------------------------------------------------------------------
 
     private fun isDeviceOwner(): Boolean {
         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         return dpm.isDeviceOwnerApp(packageName)
     }
 
-    private fun versionView(opt: InstallOption): TextView = findViewById(opt.versionViewId)
-
-    private fun setOptionVersion(opt: InstallOption, meta: ReleaseMeta?) {
-        versionView(opt).text = "${opt.label} (ARCS): " + (meta?.versionBuild ?: "unavailable")
-    }
-
     private fun setStatus(text: String) {
         txtStatus.text = text
     }
 
-    /** Enable/disable action buttons and show/hide the progress bar for a running op. */
+    /** Enable/disable the action buttons and show/hide the progress bar for a running op. */
     private fun setBusy(busy: Boolean) {
-        btnCheck.isEnabled = !busy
-        btnRollback.isEnabled = !busy
-        for (b in optionButtons) b.isEnabled = !busy
+        for (b in listOf(btnInstallMain, btnInstallBeta, btnCheck, btnRollback)) b.isEnabled = !busy
         btnCancel.visibility = if (busy) View.VISIBLE else View.GONE
         if (busy) {
             progressDownload.isIndeterminate = true
@@ -176,64 +305,38 @@ class MainActivity : AppCompatActivity() {
         currentJob?.cancel()
     }
 
-    /** Check every option on ARCS and display the resolved versions. */
-    private fun onCheck() {
-        if (!ArcsCredentials.isConfigured()) {
-            // Without this the screen just reads "unavailable" against every option, which looks
-            // like an outage rather than a build that was never given a credential.
-            setStatus("No ARCS licence in this build - set arcs.licenseJwt in local.properties.")
-            return
-        }
-        setBusy(true)
-        setStatus("Checking ARCS…")
-        currentJob = lifecycleScope.launch {
-            try {
-                for (opt in options) setOptionVersion(opt, safeCheck(opt))
-                setStatus("Check complete.")
-            } catch (e: CancellationException) {
-                setStatus("Cancelled.")
-                throw e
-            } finally {
-                setBusy(false)
-            }
-        }
-    }
-
-    private suspend fun safeCheck(opt: InstallOption): ReleaseMeta? = try {
-        updateManager.checkForUpdate(opt.flavour, opt.channel)
-    } catch (e: Exception) {
-        setStatus("Check failed (${opt.label}): ${e.message}")
-        null
-    }
-
-    /** Download + install (or update) the given [opt], with a live progress bar. */
-    private fun onInstall(opt: InstallOption) {
+    /** Download + install (or update) the chosen app and flavour from [channel], with a live progress bar. */
+    private fun onInstall(channel: String) {
         if (!isDeviceOwner()) {
-            setStatus("Cannot install: not Device Owner. See the note above.")
+            setStatus("Cannot install: not Device Owner.")
             return
         }
+        val label = "${optionLabel()} — ${channelName(channel)}"
+        val target = app
+        lookupJob?.cancel()
         setBusy(true)
-        setStatus("Resolving ${opt.label}…")
+        setStatus("Resolving $label…")
         currentJob = lifecycleScope.launch {
             try {
-                val meta = safeCheck(opt)
+                val meta = check(channel)
+                setChannelVersion(channel, meta)
                 if (meta == null) {
-                    setStatus("No ${opt.label} release found on ARCS.")
+                    setStatus("No $label release found on ARCS.")
                     return@launch
                 }
-                val result = updateManager.updateTo(meta) { read, total ->
+                val result = updateManager.updateTo(meta, target) { read, total ->
                     runOnUiThread { onDownloadProgress(meta.versionBuild, read, total) }
                 }
-                if (result.success) {
+                if (result.success && target == ManagedApp.FRONTDESK) {
                     // Deliberate choice of channel, so a later bootstrap restores this one rather
-                    // than dropping the device back to stable.
-                    updateManager.rememberChannel(opt.channel)
+                    // than dropping the device back to stable. Only FrontDesk is bootstrapped.
+                    updateManager.rememberChannel(channel)
                 }
                 setStatus(result.message)
-                refreshStatus()
+                refreshInstalled()
             } catch (e: CancellationException) {
                 setStatus("Cancelled — download aborted.")
-                refreshStatus()
+                refreshInstalled()
                 throw e
             } finally {
                 setBusy(false)
@@ -272,9 +375,9 @@ class MainActivity : AppCompatActivity() {
         setStatus("Rolling back to last known good…")
         currentJob = lifecycleScope.launch {
             try {
-                val ok = updateManager.rollback()
+                val ok = updateManager.rollback(ManagedApp.FRONTDESK)
                 setStatus(if (ok) "Rolled back to last known good." else "Rollback unavailable (no snapshot).")
-                refreshStatus()
+                refreshInstalled()
             } catch (e: CancellationException) {
                 setStatus("Cancelled.")
                 throw e
@@ -282,5 +385,11 @@ class MainActivity : AppCompatActivity() {
                 setBusy(false)
             }
         }
+    }
+
+    private companion object {
+        const val KEY_PAGE = "page"
+        const val KEY_APP = "app"
+        const val KEY_FLAVOUR = "flavour"
     }
 }

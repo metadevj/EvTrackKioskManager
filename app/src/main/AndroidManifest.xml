@@ -35,6 +35,7 @@
     -->
     <queries>
         <package android:name="com.evtrack.frontdesk" />
+        <package android:name="com.evtrack.axlobby" />
     </queries>
 
     <application

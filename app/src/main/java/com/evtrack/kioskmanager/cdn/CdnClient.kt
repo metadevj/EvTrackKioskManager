@@ -21,6 +21,18 @@ enum class Flavour(val displayName: String, val eida: Boolean) {
 }
 
 /**
+ * An app the Manager can install, each published on ARCS as its own product. Both carry the plain and
+ * the eIDA build per release, named the same way, so [Flavour] applies to either.
+ *
+ * FrontDesk is the managed kiosk app: the one bootstrapped on a fresh device, updated on FrontDesk's
+ * request and launched by the lockdown. AxLobby is installed from the Manager screen only.
+ */
+enum class ManagedApp(val displayName: String, val packageName: String, val product: String) {
+    FRONTDESK("FrontDesk", CdnClient.MANAGED_PACKAGE, ArcsCredentials.PRODUCT),
+    AXLOBBY("AxLobby", "com.evtrack.axlobby", ArcsCredentials.LOBBY_PRODUCT),
+}
+
+/**
  * Metadata for one release of the managed app.
  *
  * @param version marketing version (e.g. "2.30")
@@ -58,13 +70,17 @@ class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
      * [channel] keeps the caller-facing names this app has always used: "latest" for the stable
      * channel, "beta" for beta.
      */
-    suspend fun fetchLatest(flavour: Flavour, channel: String): ReleaseMeta? {
+    suspend fun fetchLatest(
+        flavour: Flavour,
+        channel: String,
+        app: ManagedApp = ManagedApp.FRONTDESK,
+    ): ReleaseMeta? {
         if (!ArcsCredentials.isConfigured()) {
             Log.e(TAG, "No ARCS licence configured - set arcs.licenseJwt in local.properties")
             return null
         }
         return try {
-            val arcsChannel = arcs.channels()[arcsChannelName(channel)] ?: return null
+            val arcsChannel = arcs.channels(app.product)[arcsChannelName(channel)] ?: return null
             val file = arcsChannel.files.firstOrNull { it.isEida == flavour.eida } ?: return null
             val (version, build) = splitVersion(arcsChannel.version) ?: return null
             ReleaseMeta(
@@ -74,10 +90,10 @@ class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
                 downloadUrl = file.url,
             )
         } catch (e: ArcsException) {
-            Log.w(TAG, "ARCS lookup failed for ${flavour.displayName}/$channel: ${e.message}")
+            Log.w(TAG, "ARCS lookup failed for ${app.displayName} ${flavour.name}/$channel: ${e.message}")
             null
         } catch (e: Exception) {
-            Log.e(TAG, "ARCS lookup failed for ${flavour.displayName}/$channel", e)
+            Log.e(TAG, "ARCS lookup failed for ${app.displayName} ${flavour.name}/$channel", e)
             null
         }
     }

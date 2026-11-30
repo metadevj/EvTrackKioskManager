@@ -36,6 +36,12 @@ object ArcsCredentials {
      */
     const val MANAGER_PRODUCT: String = "evtrack-kiosk-manager"
 
+    /**
+     * Registry product for AxLobby, the second app the Manager can install. Same licence and proof;
+     * it must be allowlisted in ARCS for this system too, or every AxLobby lookup returns 404.
+     */
+    const val LOBBY_PRODUCT: String = "evtrack-lobby"
+
     /** True when a licence was supplied at build time. */
     fun isConfigured(): Boolean = licenseJwt.isNotBlank()
 }

@@ -12,4 +12,24 @@
     <string name="release_device_owner_done">Released. This device is no longer managed.</string>
     <string name="release_device_owner_failed">Could not release Device Owner. See the log.</string>
     <string name="release_device_owner_not_owner">This device is not managed by the Kiosk Manager.</string>
+
+    <!-- Main screen: app, then flavour, then install -->
+    <string name="page_choose_app">Choose an app</string>
+    <string name="page_choose_build">%1$s: choose the build</string>
+    <string name="app_with_installed">%1$s\nInstalled: %2$s</string>
+    <string name="installed_package">Installed (%1$s): %2$s</string>
+    <string name="not_installed">not installed</string>
+    <string name="flavour_standard">Standard</string>
+    <string name="flavour_eida">Eida\nwith the Emirates ID card reader</string>
+    <string name="channel_main">Main</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_on_arcs">%1$s (ARCS): %2$s</string>
+    <string name="arcs_checking">checking…</string>
+    <string name="arcs_unavailable">unavailable</string>
+    <string name="install_main">Install Main</string>
+    <string name="install_beta">Install Beta</string>
+    <string name="check_arcs_again">Check ARCS again</string>
+    <string name="rollback_last_good">Rollback (last known good)</string>
+    <string name="cancel">Cancel</string>
+    <string name="status_ready">Ready.</string>
 </resources>
