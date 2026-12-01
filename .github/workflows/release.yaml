@@ -5,7 +5,9 @@
 # Triggered by pushing a tag like v1.0.2:
 #   git push origin v1.0.2
 #
-# Releases are cut from master ONLY (no beta releases). The signed APK is built
+# master tags (v1.0.2) are the main release and become "Latest". beta tags (v1.0.2-beta) are
+# pre-releases: never "Latest", so .../releases/latest/download/... always serves the main
+# release. The signed APK is built
 # locally (the signing keys are not in CI) and uploaded by push-release.sh via
 # `gh release upload` under the convention name:
 #   evtrack-kiosk-manager-universal-release.apk
@@ -57,6 +59,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "EvTrack Kiosk Manager v${{ steps.meta.outputs.version }}"
+          name: "EvTrack Kiosk Manager ${{ github.ref_name }}"
           body_path: /tmp/release-notes.md
           generate_release_notes: false
+          prerelease: ${{ endsWith(github.ref_name, '-beta') }}
+          make_latest: ${{ !endsWith(github.ref_name, '-beta') }}

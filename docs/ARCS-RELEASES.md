@@ -35,6 +35,9 @@ APK's own versionName equals VERSION, stages it as
 S3, then registers the manifest with ARCS.
 
 Rules:
+- **Master only.** Only the main release (`master`, tag `v<VERSION>`) is published here; the
+  script refuses other branches. Beta pre-releases (`v<VERSION>-beta`) stay on GitHub, because
+  a beta build published here would take the VERSION its main release needs.
 - **Versions are immutable.** Re-running with the same bytes resumes safely. Re-running with
   different bytes for the same VERSION is refused - bump VERSION.
 - **Every release lands on BETA.** Promote to STABLE in ARCS (Admin > Releases) to roll it out to

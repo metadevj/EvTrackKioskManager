@@ -31,8 +31,8 @@ cd "$SCRIPT_DIR"
 
 VERSION=$(cat VERSION | tr -d '[:space:]')
 BRANCH=$(git branch --show-current)
-# Tag: plain on master, branch-suffixed on beta, so a beta release and a later master release of
-# the same VERSION do not collide on one immutable tag.
+# Tag: plain on master (main release), branch-suffixed on beta (GitHub pre-release), so the
+# beta and main releases of one VERSION do not collide on one immutable tag.
 case "$BRANCH" in
     master) TAG="v${VERSION}" ;;
     *)      TAG="v${VERSION}-${BRANCH}" ;;
@@ -44,7 +44,7 @@ APK_ASSET="${APP_SLUG}-universal-release.apk"
 GRADLE_APK="app/build/outputs/apk/release/app-release.apk"
 DIST_DIR="dist"
 
-# Releases are pushed from beta (ARCS beta channel) or master (production), matching release.sh.
+# Releases are pushed from beta (pre-release) or master (main release), matching release.sh.
 if [ "$BRANCH" != "master" ] && [ "$BRANCH" != "beta" ]; then
     echo "Error: releases are pushed from beta or master, not '$BRANCH'."
     exit 1
@@ -116,10 +116,14 @@ for i in $(seq 1 30); do
         echo "Done! Uploaded $APK_ASSET to release $TAG"
         echo "  Permalink: https://github.com/metadevj/EvTrackKioskManager/releases/latest/download/$APK_ASSET"
         echo ""
-        echo "Next: publish the same APK to the CDN (downloads.evtrack.com, used by QR provisioning):"
-        echo "  ./publish-cdn.sh"
-        echo "and register it with ARCS (lands on BETA; promote to STABLE in ARCS to roll out):"
-        echo "  scripts/publish-release.sh"
+        if [ "$BRANCH" = "master" ]; then
+            echo "Next: publish the same APK to the CDN (downloads.evtrack.com, used by QR provisioning):"
+            echo "  ./publish-cdn.sh"
+            echo "and register it with ARCS (lands on BETA; promote to STABLE in ARCS to roll out):"
+            echo "  scripts/publish-release.sh"
+        else
+            echo "Beta pre-release: GitHub only. ARCS and the CDN get the master release."
+        fi
         gh release view "$TAG" --web 2>/dev/null || true
         exit 0
     fi
