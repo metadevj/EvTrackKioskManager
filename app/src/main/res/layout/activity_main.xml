@@ -101,7 +101,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:minHeight="88dp"
-                    tools:text="AxLobby" />
+                    tools:text="Lobby" />
             </LinearLayout>
 
             <!-- Page 2: the flavour -->
@@ -117,7 +117,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:minHeight="88dp"
-                    android:text="@string/flavour_standard" />
+                    tools:text="Standard" />
 
                 <Button
                     android:id="@+id/btnFlavourEida"
@@ -125,7 +125,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:minHeight="88dp"
-                    android:text="@string/flavour_eida" />
+                    tools:text="Eida" />
             </LinearLayout>
 
             <!-- Page 3: install -->
@@ -179,7 +179,7 @@
                     android:layout_marginTop="12dp"
                     android:text="@string/check_arcs_again" />
 
-                <!-- FrontDesk only: AxLobby rolls itself back when an install fails. -->
+                <!-- FrontDesk only: Lobby rolls itself back when an install fails. -->
                 <Button
                     android:id="@+id/btnRollback"
                     style="@style/Widget.Material3.Button.OutlinedButton"

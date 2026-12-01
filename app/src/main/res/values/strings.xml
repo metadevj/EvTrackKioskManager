@@ -17,11 +17,12 @@
     <!-- Main screen: app, then flavour, then install -->
     <string name="page_choose_app">Choose an app</string>
     <string name="page_choose_build">%1$s: choose the build</string>
-    <string name="app_with_installed">%1$s\nInstalled: %2$s</string>
+    <string name="app_installed_line">Installed: %1$s</string>
     <string name="installed_package">Installed (%1$s): %2$s</string>
     <string name="not_installed">not installed</string>
     <string name="flavour_standard">Standard</string>
-    <string name="flavour_eida">Eida\nwith the Emirates ID card reader</string>
+    <string name="flavour_eida">Eida</string>
+    <string name="flavour_eida_detail">with the Emirates ID card reader</string>
     <string name="channel_main">Main</string>
     <string name="channel_beta">Beta</string>
     <string name="channel_on_arcs">%1$s (ARCS): %2$s</string>

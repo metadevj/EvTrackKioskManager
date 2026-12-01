@@ -25,11 +25,11 @@ enum class Flavour(val displayName: String, val eida: Boolean) {
  * the eIDA build per release, named the same way, so [Flavour] applies to either.
  *
  * FrontDesk is the managed kiosk app: the one bootstrapped on a fresh device, updated on FrontDesk's
- * request and launched by the lockdown. AxLobby is installed from the Manager screen only.
+ * request and launched by the lockdown. Lobby is installed from the Manager screen only.
  */
 enum class ManagedApp(val displayName: String, val packageName: String, val product: String) {
     FRONTDESK("FrontDesk", CdnClient.MANAGED_PACKAGE, ArcsCredentials.PRODUCT),
-    AXLOBBY("AxLobby", "com.evtrack.axlobby", ArcsCredentials.LOBBY_PRODUCT),
+    LOBBY("Lobby", "com.evtrack.axlobby", ArcsCredentials.LOBBY_PRODUCT),
 }
 
 /**

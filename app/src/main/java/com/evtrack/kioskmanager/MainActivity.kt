@@ -3,6 +3,9 @@ package com.evtrack.kioskmanager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.Button
 import android.widget.ProgressBar
@@ -23,12 +26,12 @@ import kotlinx.coroutines.launch
 /**
  * Manual control surface for the kiosk manager, as three pages:
  *
- * 1. the app: FrontDesk or AxLobby, each with its installed version;
+ * 1. the app: FrontDesk or Lobby, each with its installed version;
  * 2. the flavour: Standard, or Eida (the build with the Emirates ID card reader);
  * 3. install: Main ("latest") or Beta, each with the version ARCS has on that channel.
  *
  * The flavours and channels of one app all install the same package, so they replace each other.
- * Rollback is FrontDesk's; an AxLobby install that fails rolls itself back. Back goes up one page,
+ * Rollback is FrontDesk's; an Lobby install that fails rolls itself back. Back goes up one page,
  * except while an operation runs. Server-push (issue #26) reuses the same UpdateManager entry points.
  */
 class MainActivity : AppCompatActivity() {
@@ -89,10 +92,16 @@ class MainActivity : AppCompatActivity() {
         btnAppFrontDesk = findViewById(R.id.btnAppFrontDesk)
         btnAppLobby = findViewById(R.id.btnAppLobby)
         btnAppFrontDesk.setOnClickListener { onAppChosen(ManagedApp.FRONTDESK) }
-        btnAppLobby.setOnClickListener { onAppChosen(ManagedApp.AXLOBBY) }
+        btnAppLobby.setOnClickListener { onAppChosen(ManagedApp.LOBBY) }
 
-        findViewById<Button>(R.id.btnFlavourNormal).setOnClickListener { onFlavourChosen(Flavour.NORMAL) }
-        findViewById<Button>(R.id.btnFlavourEida).setOnClickListener { onFlavourChosen(Flavour.EIDA) }
+        findViewById<Button>(R.id.btnFlavourNormal).apply {
+            text = choiceText(getString(R.string.flavour_standard))
+            setOnClickListener { onFlavourChosen(Flavour.NORMAL) }
+        }
+        findViewById<Button>(R.id.btnFlavourEida).apply {
+            text = choiceText(getString(R.string.flavour_eida), getString(R.string.flavour_eida_detail))
+            setOnClickListener { onFlavourChosen(Flavour.EIDA) }
+        }
 
         txtInstalled = findViewById(R.id.txtInstalled)
         txtMain = findViewById(R.id.txtMain)
@@ -195,19 +204,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** "AxLobby Eida", "FrontDesk". */
+    /** "Lobby Eida", "FrontDesk". */
     private fun optionLabel(): String =
         if (flavour == Flavour.EIDA) "${app.displayName} Eida" else app.displayName
 
     /** Installed versions: both apps on the first page, the chosen one on the install page. */
     private fun refreshInstalled() {
         btnAppFrontDesk.text = appButtonText(ManagedApp.FRONTDESK)
-        btnAppLobby.text = appButtonText(ManagedApp.AXLOBBY)
+        btnAppLobby.text = appButtonText(ManagedApp.LOBBY)
         txtInstalled.text = getString(R.string.installed_package, app.packageName, installedText(app))
     }
 
-    private fun appButtonText(a: ManagedApp) =
-        getString(R.string.app_with_installed, a.displayName, installedText(a))
+    /** The app's name, large, over a smaller "Installed: …" line. */
+    private fun appButtonText(a: ManagedApp): CharSequence =
+        choiceText(a.displayName, getString(R.string.app_installed_line, installedText(a)))
+
+    /** A choice button's text: [title] large ([CHOICE_TITLE_SCALE]), then [detail] at the button's size. */
+    private fun choiceText(title: String, detail: String? = null): CharSequence {
+        val text = SpannableStringBuilder()
+        text.append(title, RelativeSizeSpan(CHOICE_TITLE_SCALE), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (detail != null) text.append('\n').append(detail)
+        return text
+    }
 
     private fun installedText(a: ManagedApp) =
         updateManager.installedVersion(a.packageName) ?: getString(R.string.not_installed)
@@ -429,5 +447,8 @@ class MainActivity : AppCompatActivity() {
         const val KEY_PAGE = "page"
         const val KEY_APP = "app"
         const val KEY_FLAVOUR = "flavour"
+
+        /** A choice button's title (app name, Standard, Eida), relative to the line under it. */
+        const val CHOICE_TITLE_SCALE = 1.6f
     }
 }

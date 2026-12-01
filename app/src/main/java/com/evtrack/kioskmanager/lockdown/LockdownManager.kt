@@ -39,8 +39,8 @@ class LockdownManager(private val context: Context) {
             Log.w(TAG, "Not Device Owner; cannot set lock-task allowlist")
             return
         }
-        // AxLobby too, so it can run while the kiosk is pinned when it is installed.
-        val allow = arrayOf(CdnClient.MANAGED_PACKAGE, ManagedApp.AXLOBBY.packageName, context.packageName)
+        // Lobby too, so it can run while the kiosk is pinned when it is installed.
+        val allow = arrayOf(CdnClient.MANAGED_PACKAGE, ManagedApp.LOBBY.packageName, context.packageName)
         dpm.setLockTaskPackages(admin, allow)
         dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         Log.i(TAG, "Lock-task allowlist set: ${allow.joinToString()}")
