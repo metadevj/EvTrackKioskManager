@@ -8,12 +8,10 @@
 #   ./release.sh --dry-run    # Show what would be added, don't modify anything
 #
 # Prerequisites:
-#   - On beta or master
+#   - On beta (pre-release, tag v<VERSION>-beta) or master (main release, tag v<VERSION>).
+#     A VERSION is released on beta first, then on master with the same VERSION.
 #   - All code changes committed
-#   - VERSION bumped (via scripts/bump-version.sh) - each VERSION is released once
-#
-# Main is not a release: it is the STABLE channel in ARCS. To put a released VERSION on Main,
-# promote it in ARCS (Admin > Releases); there is no new build or tag.
+#   - VERSION bumped (via scripts/bump-version.sh) for each new beta release
 #
 # What it does:
 #   1. Reads version from VERSION file (MAJOR.MINOR.BUILD)
@@ -61,15 +59,10 @@ if [ ! -f "$RELEASE_FILE" ]; then
     exit 1
 fi
 
-# One VERSION, one release, whichever branch cut it. Releasing it again (say on master after
-# beta) would be a second build with different bytes under the same version: ARCS refuses that
-# ("already published with DIFFERENT content"), and kiosks would see no update between the two.
-EXISTING=$(git tag -l "v${VERSION}" "v${VERSION}-*" | tr '\n' ' ')
-if [ -n "$EXISTING" ]; then
-    echo "Error: $VERSION is already released (tag: ${EXISTING% })."
-    echo "  To put it on Main: promote $VERSION to STABLE in ARCS (Admin > Releases)."
-    echo "    That needs no new build or tag."
-    echo "  To release new code: bump VERSION first:  ./scripts/bump-version.sh"
+if git rev-parse "$TAG" >/dev/null 2>&1; then
+    echo "Error: Tag $TAG already exists"
+    echo "  Bump VERSION before running release.sh:"
+    echo "    ./scripts/bump-version.sh"
     exit 1
 fi
 

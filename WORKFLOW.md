@@ -14,17 +14,20 @@ feature/*  →  dev  →  beta  →  master
 |--------|---------|
 | `feature/*` | Larger pieces of work, cut from `dev` |
 | `dev`       | Day-to-day development and on-device testing |
-| `beta`      | Integration and bench testing — what gets released to the ARCS **beta** channel |
-| `master`    | Production — stable, **released** code |
+| `beta`      | Integration and bench testing — **pre-release** `v<VERSION>-beta` (GitHub only) |
+| `master`    | Production — **main release** `v<VERSION>` (GitHub "Latest", CDN, ARCS) |
 
 Work on `dev` (or a feature branch off it). When it is good, land it on `beta`,
-bench-test the release, then promote `beta` to `master`. `release.sh` runs on `beta`
-(tag `v<VERSION>-beta`) or `master` (tag `v<VERSION>`), and releases each VERSION once:
-it refuses a VERSION that already has either tag.
+bench-test the pre-release, then promote `beta` to `master` and cut the main release
+with the same VERSION. `release.sh` tags `v<VERSION>-beta` on `beta` and `v<VERSION>` on
+`master`; each is its own signed build.
 
-There is one release type: a single signed universal APK. "Beta" is **not** a
-separate build — it is the same release left on the ARCS beta channel rather
-than promoted to stable.
+- **Beta pre-release:** a GitHub pre-release, never "Latest". It does **not** go to ARCS or the
+  CDN: they key a release by its plain VERSION and never change it, so a beta build there would
+  take the number the main release needs.
+- **Main release:** GitHub "Latest", then `publish-cdn.sh` and `scripts/publish-release.sh`
+  (master only). In ARCS it lands on the BETA channel for the bench, then an admin promotes it
+  to STABLE.
 
 ```bash
 git checkout beta   && git merge dev  && git push origin beta     # land work for bench testing
@@ -123,9 +126,8 @@ git add VERSION && git commit -m "Bump version to $(cat VERSION)"
 ./push-release.sh                      # 4. push branch + tag, upload the APK
 ```
 
-`release.sh` runs on `beta` or `master` only, and refuses a VERSION that is already released
-under either tag. **Main is not a release:** to put a released VERSION on Main, promote it to
-STABLE in ARCS (Admin > Releases) - no new build, no new tag. Pushing the `v*`
+`release.sh` runs on `beta` or `master` only. On `master` the VERSION stays the one the beta
+pre-release used. Pushing the `v*`
 tag triggers `.github/workflows/release.yaml`, which creates the GitHub Release
 from the matching `RELEASE.md` section; `push-release.sh` attaches the APK.
 
