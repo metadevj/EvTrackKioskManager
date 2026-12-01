@@ -8,9 +8,12 @@
 #   ./release.sh --dry-run    # Show what would be added, don't modify anything
 #
 # Prerequisites:
-#   - On the master branch (releases are cut from master ONLY — no beta releases)
+#   - On beta or master
 #   - All code changes committed
-#   - VERSION bumped (via scripts/bump-version.sh)
+#   - VERSION bumped (via scripts/bump-version.sh) - each VERSION is released once
+#
+# Main is not a release: it is the STABLE channel in ARCS. To put a released VERSION on Main,
+# promote it in ARCS (Admin > Releases); there is no new build or tag.
 #
 # What it does:
 #   1. Reads version from VERSION file (MAJOR.MINOR.BUILD)
@@ -19,7 +22,7 @@
 #   4. Opens your editor to refine the notes
 #   5. Commits RELEASE.md and creates an annotated tag
 #
-# Tag format: v{VERSION}   (e.g. v1.0.2)
+# Tag format: v{VERSION} on master, v{VERSION}-beta on beta (e.g. v1.0.2, v1.3.2-beta)
 #
 # =============================================================================
 set -e
@@ -47,8 +50,7 @@ if [ "$BRANCH" != "master" ] && [ "$BRANCH" != "beta" ]; then
     exit 1
 fi
 
-# Tag: plain on master, branch-suffixed on beta, so a beta release and a later master release of
-# the same VERSION do not collide on one immutable tag.
+# Tag: plain on master, branch-suffixed on beta.
 case "$BRANCH" in
     master) TAG="v${VERSION}" ;;
     *)      TAG="v${VERSION}-${BRANCH}" ;;
@@ -59,10 +61,15 @@ if [ ! -f "$RELEASE_FILE" ]; then
     exit 1
 fi
 
-if git rev-parse "$TAG" >/dev/null 2>&1; then
-    echo "Error: Tag $TAG already exists"
-    echo "  Bump VERSION before running release.sh:"
-    echo "    ./scripts/bump-version.sh"
+# One VERSION, one release, whichever branch cut it. Releasing it again (say on master after
+# beta) would be a second build with different bytes under the same version: ARCS refuses that
+# ("already published with DIFFERENT content"), and kiosks would see no update between the two.
+EXISTING=$(git tag -l "v${VERSION}" "v${VERSION}-*" | tr '\n' ' ')
+if [ -n "$EXISTING" ]; then
+    echo "Error: $VERSION is already released (tag: ${EXISTING% })."
+    echo "  To put it on Main: promote $VERSION to STABLE in ARCS (Admin > Releases)."
+    echo "    That needs no new build or tag."
+    echo "  To release new code: bump VERSION first:  ./scripts/bump-version.sh"
     exit 1
 fi
 
