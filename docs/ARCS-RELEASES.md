@@ -11,12 +11,13 @@ Design: EvTrackARCS `docs/superpowers/specs/2026-10-05-kiosk-manager-os-releases
 1. Your IAM user `janzwiegers` is in the group `evtrack-kiosk-release-publishers`. It can upload to
    `s3://evtrack-releases/releases/evtrack-kiosk-manager/` and `.../evtrack-os-rpi5/`, read the
    ARCS registration token, and can never delete anything.
-2. Create a CLI profile for it (any name; `evtrack-jan` below):
+2. Create a CLI profile for it (any name; `evtrack-releases` below, the profile `fetch-signing-env.sh` uses too):
    ```bash
-   aws configure --profile evtrack-jan     # region eu-central-1
-   aws sts get-caller-identity --profile evtrack-jan
+   aws configure --profile evtrack-releases     # region eu-central-1
+   aws sts get-caller-identity --profile evtrack-releases
    ```
-3. Tools on PATH: `aws` (v2), `jq`, `curl`, and from Android build-tools `apksigner` and `aapt2`.
+3. Tools on PATH: `aws` (v2), `jq`, `curl`, and from Android build-tools `apksigner` and `aapt2`
+   (not on PATH by default: `export PATH="$HOME/Android/Sdk/build-tools/37.0.0:$PATH"`).
 
 ## Publishing a release
 
@@ -24,7 +25,7 @@ Design: EvTrackARCS `docs/superpowers/specs/2026-10-05-kiosk-manager-os-releases
 ./build.sh --clean
 ./release.sh && ./push-release.sh                    # GitHub release, unchanged
 ./publish-cdn.sh                                     # CDN copy for QR provisioning, unchanged
-EVTRACK_RELEASES_AWS_PROFILE=evtrack-jan scripts/publish-release.sh
+EVTRACK_RELEASES_AWS_PROFILE=evtrack-releases scripts/publish-release.sh
 ```
 
 What it does: verifies the APK signature (and refuses the Android debug certificate), checks the

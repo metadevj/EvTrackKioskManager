@@ -18,8 +18,9 @@ feature/*  →  dev  →  beta  →  master
 | `master`    | Production — stable, **released** code |
 
 Work on `dev` (or a feature branch off it). When it is good, land it on `beta`,
-bench-test the release, then promote `beta` to `master` and release from there.
-`release.sh` refuses to run on any branch but `master`.
+bench-test the release, then promote `beta` to `master`. `release.sh` runs on `beta`
+(tag `v<VERSION>-beta`) or `master` (tag `v<VERSION>`), and releases each VERSION once:
+it refuses a VERSION that already has either tag.
 
 There is one release type: a single signed universal APK. "Beta" is **not** a
 separate build — it is the same release left on the ARCS beta channel rather
@@ -122,7 +123,9 @@ git add VERSION && git commit -m "Bump version to $(cat VERSION)"
 ./push-release.sh                      # 4. push branch + tag, upload the APK
 ```
 
-`release.sh` refuses to run off any branch other than `master`. Pushing the `v*`
+`release.sh` runs on `beta` or `master` only, and refuses a VERSION that is already released
+under either tag. **Main is not a release:** to put a released VERSION on Main, promote it to
+STABLE in ARCS (Admin > Releases) - no new build, no new tag. Pushing the `v*`
 tag triggers `.github/workflows/release.yaml`, which creates the GitHub Release
 from the matching `RELEASE.md` section; `push-release.sh` attaches the APK.
 
@@ -169,8 +172,8 @@ The same signed APK is also registered in ARCS, which is where kiosks look for K
 updates. Run it after `publish-cdn.sh`:
 
 ```bash
-EVTRACK_RELEASES_AWS_PROFILE=evtrack-jan scripts/publish-release.sh             # upload + register
-EVTRACK_RELEASES_AWS_PROFILE=evtrack-jan scripts/publish-release.sh --dry-run   # show the plan only
+EVTRACK_RELEASES_AWS_PROFILE=evtrack-releases scripts/publish-release.sh             # upload + register
+EVTRACK_RELEASES_AWS_PROFILE=evtrack-releases scripts/publish-release.sh --dry-run   # show the plan only
 ```
 
 A new release lands on **BETA**. Kiosks only self-update from **STABLE**, so nothing rolls out until
