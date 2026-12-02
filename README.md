@@ -1,8 +1,16 @@
 # EvTrack Kiosk Manager
 
 A small, stable **Device Owner** app that manages the lifecycle of the main EvTrack
-kiosk app (`com.evtrack.frontdesk`) on an Android 14 Raspberry Pi 5 kiosk fleet:
-**install, update, verify, and recover** it from a public CDN.
+kiosk app on a Raspberry Pi 5 kiosk fleet: **install, update, verify, and recover** it
+from ARCS, and start it at boot.
+
+The kiosk app is FrontDesk (`com.evtrack.frontdesk`) unless the technician picks Lobby
+(`com.evtrack.axlobby`) under **Settings → Change kiosk app…**. Switching starts the new
+app; the other app stays installed and paired. A device nobody has set follows the
+Manager's default, FrontDesk.
+
+The Manager never installs an app on its own: the technician installs the kiosk app from
+the Manager screen. From then on the Manager starts it at every boot.
 
 This app is deliberately simple and rarely changed. **v1 is manual** — you drive it
 with buttons in the UI. Server-push (phase 2) is not implemented; a clean seam is left
@@ -76,8 +84,8 @@ SecurityException: Attempt to remove non-test admin ComponentInfo{...AdminReceiv
 ```
 
 Android allows exactly two ways out: the owning app gives it up, or the device is factory
-reset. It is also immediate: becoming Device Owner makes the Manager bootstrap FrontDesk
-and, before 1.1.4, lock the device down. Do not set it on a tablet you still need under
+reset. It is also immediate: before 1.1.4 becoming Device Owner locked the device down, and
+until the kiosk app switch it made the Manager install FrontDesk on its own. Do not set it on a tablet you still need under
 manual control.
 
 ### Releasing it

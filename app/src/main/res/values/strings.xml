@@ -6,6 +6,16 @@
     <string name="install_notif_title">EvTrack Kiosk Manager</string>
     <string name="install_notif_text">Installing kiosk app update…</string>
     <string name="settings">Settings</string>
+    <string name="kiosk_app_label">Kiosk app: %1$s</string>
+    <string name="kiosk_app_default">%1$s (default)</string>
+    <string name="kiosk_app_change">Change kiosk app…</string>
+    <string name="kiosk_app_hint">The app this kiosk starts at boot. The other app stays installed and paired, so switching back is quick.</string>
+    <string name="kiosk_app_title">Kiosk app</string>
+    <string name="kiosk_app_confirm">Switch</string>
+    <string name="kiosk_app_unchanged">Kiosk app unchanged.</string>
+    <string name="kiosk_app_switched">Kiosk app is now %1$s. Starting it.</string>
+    <string name="kiosk_app_switched_not_installed">Kiosk app is now %1$s. Install it from the main screen; it starts at boot from then on.</string>
+    <string name="kiosk_app_switched_not_owner">Kiosk app is now %1$s. Not Device Owner, so it is not started from here.</string>
     <string name="release_device_owner">Release Device Owner</string>
     <string name="release_device_owner_title">Release Device Owner?</string>
     <string name="release_device_owner_message">This kiosk stops being managed: lockdown is lifted and the Manager can then be uninstalled normally.\n\nIt cannot be undone from here. Making the device managed again needs the provisioning steps repeated.</string>

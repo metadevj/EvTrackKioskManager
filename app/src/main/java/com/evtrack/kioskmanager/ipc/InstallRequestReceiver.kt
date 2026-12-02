@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.evtrack.kioskmanager.cdn.CdnClient
+import com.evtrack.kioskmanager.cdn.ManagedApp
 
 /**
  * Entry point for FrontDesk → Manager install requests. This is how the Manager is
@@ -35,8 +36,8 @@ class InstallRequestReceiver : BroadcastReceiver() {
             Log.w(TAG, "Ignoring install request with missing version/build (req=$requestId)")
             return
         }
-        // We only manage the one kiosk app.
-        if (target != CdnClient.MANAGED_PACKAGE) {
+        // Only the apps the Manager installs.
+        if (ManagedApp.entries.none { it.packageName == target }) {
             Log.w(TAG, "Ignoring install request for unmanaged package '$target'")
             return
         }

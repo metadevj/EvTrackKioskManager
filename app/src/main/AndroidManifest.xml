@@ -30,8 +30,8 @@
     <!--
       Android 11+ package visibility: without this, the Manager cannot see the
       managed app via PackageManager (getPackageInfo throws NameNotFound), so
-      installedVersion()/isManagedInstalled() would wrongly report it absent and
-      the bootstrap path would reinstall over an existing app.
+      installedVersion()/isInstalled() would wrongly report it absent, and the
+      Manager would neither show nor start an installed app.
     -->
     <queries>
         <package android:name="com.evtrack.frontdesk" />
@@ -139,9 +139,8 @@
             android:foregroundServiceType="dataSync" />
 
         <!--
-          On boot: resume an interrupted install, and bootstrap the main app on a
-          fresh device (installs latest from the CDN when the managed app is absent,
-          since FrontDesk isn't there yet to trigger it).
+          On boot: resume an interrupted install, then start the kiosk app. Installs
+          nothing on its own.
         -->
         <receiver
             android:name=".ipc.BootReceiver"

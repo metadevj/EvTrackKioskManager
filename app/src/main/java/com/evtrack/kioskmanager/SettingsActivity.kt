@@ -7,6 +7,8 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.evtrack.kioskmanager.cdn.ManagedApp
+import com.evtrack.kioskmanager.update.UpdateManager
 import com.evtrack.kioskmanager.lockdown.LockdownManager
 import com.evtrack.kioskmanager.update.SelfUpdater
 import kotlinx.coroutines.CancellationException
@@ -16,20 +18,23 @@ import kotlinx.coroutines.launch
 /**
  * Settings: the things that are not day-to-day kiosk operation.
  *
- * Both actions here change the device rather than the managed app, which is why they are off the
- * main screen - updating the Manager restarts the app you are looking at, and releasing Device Owner
- * un-manages the kiosk for good. Neither belongs a mis-tap away from the install buttons.
+ * Everything here changes the device rather than installing an app, which is why it is off the
+ * main screen - switching the kiosk app starts another app, updating the Manager restarts the app
+ * you are looking at, and releasing Device Owner un-manages the kiosk for good. None of it belongs
+ * a mis-tap away from the install buttons.
  */
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var txtManager: TextView
     private lateinit var txtOwner: TextView
     private lateinit var txtOwnerHint: TextView
+    private lateinit var txtKioskApp: TextView
     private lateinit var txtManagerMain: TextView
     private lateinit var txtManagerBeta: TextView
     private lateinit var txtStatus: TextView
     private lateinit var btnManagerUpdate: Button
     private lateinit var btnReleaseOwner: Button
+    private lateinit var btnKioskApp: Button
 
     private val selfUpdater by lazy { SelfUpdater(this) }
     private var checkJob: Job? = null
@@ -44,6 +49,8 @@ class SettingsActivity : AppCompatActivity() {
         txtManager = findViewById(R.id.txtSettingsManager)
         txtOwner = findViewById(R.id.txtSettingsOwner)
         txtOwnerHint = findViewById(R.id.txtSettingsOwnerHint)
+        txtKioskApp = findViewById(R.id.txtSettingsKioskApp)
+        btnKioskApp = findViewById(R.id.btnKioskApp)
         txtManagerMain = findViewById(R.id.txtSettingsManagerMain)
         txtManagerBeta = findViewById(R.id.txtSettingsManagerBeta)
         txtStatus = findViewById(R.id.txtSettingsStatus)
@@ -54,6 +61,7 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this, ManagerUpdateActivity::class.java))
         }
         btnReleaseOwner.setOnClickListener { onReleaseDeviceOwner() }
+        btnKioskApp.setOnClickListener { onChangeKioskApp() }
     }
 
     override fun onResume() {
@@ -116,6 +124,53 @@ class SettingsActivity : AppCompatActivity() {
                     "Run: adb shell dpm set-device-owner com.evtrack.kioskmanager/.AdminReceiver"
         }
         btnReleaseOwner.isEnabled = owner
+
+        val kioskApp = KioskApp.get(this)
+        val name = if (KioskApp.isChosen(this)) kioskApp.displayName
+        else getString(R.string.kiosk_app_default, kioskApp.displayName)
+        txtKioskApp.text = getString(R.string.kiosk_app_label, name)
+    }
+
+    /**
+     * Choose the app this kiosk runs. The technician does this when setting a device up or moving it
+     * to another app.
+     *
+     * On confirm the Manager records the choice and, when the app is installed, starts it now
+     * rather than at the next boot. It installs nothing: an app not installed yet is installed by
+     * the technician from the Manager screen. The previous app is left installed and paired.
+     */
+    private fun onChangeKioskApp() {
+        val apps = ManagedApp.entries
+        val current = KioskApp.get(this)
+        var picked = apps.indexOf(current)
+
+        AlertDialog.Builder(this)
+            .setTitle(R.string.kiosk_app_title)
+            .setSingleChoiceItems(apps.map { it.displayName }.toTypedArray(), picked) { _, which ->
+                picked = which
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.kiosk_app_confirm) { _, _ ->
+                val chosen = apps[picked]
+                if (chosen == current && KioskApp.isChosen(this)) {
+                    txtStatus.text = getString(R.string.kiosk_app_unchanged)
+                    return@setPositiveButton
+                }
+                KioskApp.set(this, chosen)
+                refresh()
+                val lockdown = LockdownManager(this)
+                txtStatus.text = when {
+                    !UpdateManager(this).isInstalled(chosen) ->
+                        getString(R.string.kiosk_app_switched_not_installed, chosen.displayName)
+                    !lockdown.isDeviceOwner() ->
+                        getString(R.string.kiosk_app_switched_not_owner, chosen.displayName)
+                    else -> {
+                        lockdown.startKioskApp()
+                        getString(R.string.kiosk_app_switched, chosen.displayName)
+                    }
+                }
+            }
+            .show()
     }
 
     /**

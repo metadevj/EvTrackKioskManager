@@ -24,8 +24,8 @@ enum class Flavour(val displayName: String, val eida: Boolean) {
  * An app the Manager can install, each published on ARCS as its own product. Both carry the plain and
  * the eIDA build per release, named the same way, so [Flavour] applies to either.
  *
- * FrontDesk is the managed kiosk app: the one bootstrapped on a fresh device, updated on FrontDesk's
- * request and launched by the lockdown. Lobby is installed from the Manager screen only.
+ * Either can be the device's kiosk app ([com.evtrack.kioskmanager.KioskApp]): the one launched at boot
+ * and by the lockdown. Both are installed from the Manager screen.
  */
 enum class ManagedApp(val displayName: String, val packageName: String, val product: String) {
     FRONTDESK("FrontDesk", CdnClient.MANAGED_PACKAGE, ArcsCredentials.PRODUCT),
@@ -114,9 +114,6 @@ class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
         app: ManagedApp = ManagedApp.FRONTDESK,
     ): ReleaseMeta? = (lookUp(flavour, channel, app) as? ChannelLookup.Found)?.meta
 
-    /** Legacy convenience: latest of the [Flavour.NORMAL] flavour on [channel]. */
-    suspend fun fetchLatest(channel: String): ReleaseMeta? = fetchLatest(Flavour.NORMAL, channel)
-
     /**
      * Resolve a PINNED build (exact version + build) of [flavour].
      *
@@ -128,21 +125,22 @@ class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
      * addressable forever. Pinning to something other than the current head needs an ARCS endpoint
      * that can serve a named version.
      */
-    suspend fun fetchPinned(flavour: Flavour, version: String, build: String): ReleaseMeta {
+    suspend fun fetchPinned(
+        flavour: Flavour,
+        version: String,
+        build: String,
+        app: ManagedApp = ManagedApp.FRONTDESK,
+    ): ReleaseMeta {
         val wanted = "$version.$build"
         for (channel in listOf("latest", "beta")) {
-            val meta = fetchLatest(flavour, channel) ?: continue
+            val meta = fetchLatest(flavour, channel, app) ?: continue
             if (meta.versionBuild == wanted) return meta
         }
         throw ArcsException(
-            "ARCS cannot serve pinned build $wanted: it only publishes the newest release per " +
+            "ARCS cannot serve pinned ${app.displayName} build $wanted: it only publishes the newest release per " +
                 "channel, and $wanted is not the current stable or beta build."
         )
     }
-
-    /** Legacy convenience: pinned build of the [Flavour.NORMAL] flavour. */
-    suspend fun fetchPinned(version: String, build: String): ReleaseMeta =
-        fetchPinned(Flavour.NORMAL, version, build)
 
     /** Forces the next lookup to go to ARCS rather than the 5 minute cache. */
     fun invalidate() = arcs.invalidate()

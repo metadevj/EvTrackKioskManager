@@ -11,14 +11,13 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.evtrack.kioskmanager.R
+import com.evtrack.kioskmanager.cdn.ManagedApp
 import com.evtrack.kioskmanager.lockdown.LockdownManager
-import com.evtrack.kioskmanager.lockdown.LockdownState
 import com.evtrack.kioskmanager.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -46,16 +45,21 @@ class InstallService : Service() {
 
         scope.launch {
             try {
-                val mgr = UpdateManager(applicationContext)
                 val pending = PendingInstall.load(applicationContext)
-                // A bootstrap means this device had no FrontDesk at all, so nobody has paired it
-                // with a server yet. That distinction decides whether it may be locked down below.
-                var bootstrapped = false
+                val target = pending?.let { p -> ManagedApp.entries.firstOrNull { it.packageName == p.target } }
                 when {
-                    // 1. Pinned request relayed from FrontDesk (issue #30).
-                    pending != null -> {
-                        Log.i(TAG, "Processing pinned install ${pending.version}.${pending.build} (req=${pending.requestId})")
-                        val result = mgr.updateToPinned(pending.version, pending.build)
+                    pending == null -> Log.i(TAG, "No pending install; nothing to do")
+                    // Only a record from an older Manager could get here: the receiver refuses
+                    // unknown targets. Drop it rather than retry it every boot.
+                    target == null -> {
+                        Log.w(TAG, "Dropping pinned install for unmanaged package '${pending.target}'")
+                        PendingInstall.clear(applicationContext)
+                    }
+                    // Pinned request relayed from a managed app (issue #30).
+                    else -> {
+                        Log.i(TAG, "Processing pinned install of ${target.displayName} ${pending.version}.${pending.build} (req=${pending.requestId})")
+                        val result = UpdateManager(applicationContext)
+                            .updateToPinned(target, pending.version, pending.build)
                         if (result.success) {
                             Log.i(TAG, "Install succeeded: ${result.message}")
                             PendingInstall.clear(applicationContext)
@@ -64,47 +68,10 @@ class InstallService : Service() {
                             Log.w(TAG, "Install failed: ${result.message} (will retry)")
                         }
                     }
-                    // 2. Fresh device: no FrontDesk yet, so bootstrap it from the CDN (issue #31).
-                    !mgr.isManagedInstalled() -> {
-                        bootstrapped = true
-                        Log.i(TAG, "Managed app absent; bootstrapping from ARCS")
-                        // At first boot the network (Ethernet/DHCP) is often not up yet, so the
-                        // CDN fetch fails. Retry with a backoff until it takes or we cap out.
-                        var result = mgr.bootstrapLatest()
-                        var attempt = 1
-                        while (!result.success && attempt < MAX_BOOTSTRAP_ATTEMPTS) {
-                            Log.w(TAG, "Bootstrap attempt $attempt failed: ${result.message}; retrying")
-                            delay(BOOTSTRAP_RETRY_MS)
-                            if (mgr.isManagedInstalled()) break // installed via another path meanwhile
-                            result = mgr.bootstrapLatest()
-                            attempt++
-                        }
-                        Log.i(TAG, "Bootstrap result: success=${result.success} — ${result.message} (attempts=$attempt)")
-                    }
-                    // 3. Nothing to do (managed app present, no pending request).
-                    else -> Log.i(TAG, "No pending install and managed app present; nothing to do")
                 }
 
-                // Bring the managed app up, and decide whether it may pin itself.
-                //
-                // A freshly bootstrapped device has never been paired with a server: it comes up on
-                // the pairing screen, and whoever is standing in front of it still needs the device
-                // to be usable. Granting lock-task here pins an unpaired kiosk, which takes the
-                // tablet away from the person setting it up and leaves no way back short of adb.
-                // So on that pass the allowlist is cleared rather than granted; the grant happens on
-                // the next boot, by which time the device has been set up.
-                val lockdown = LockdownManager(applicationContext)
-                if (lockdown.isDeviceOwner() && mgr.isManagedInstalled()) {
-                    // A bootstrapped device has never been paired, so it cannot yet have asked for
-                    // lockdown; anything else follows whatever FrontDesk last told us.
-                    if (!bootstrapped && LockdownState.isEnabled(applicationContext)) {
-                        lockdown.applyAndLaunch()
-                    } else {
-                        Log.i(TAG, "Lockdown not enabled (bootstrapped=$bootstrapped); leaving device unlocked")
-                        lockdown.clearKioskLockdown()
-                        lockdown.launchManagedApp()
-                    }
-                }
+                // The install replaced the running app, so put the kiosk app back in front.
+                LockdownManager(applicationContext).startKioskApp()
             } catch (e: Exception) {
                 Log.e(TAG, "Install processing crashed (will retry)", e)
             } finally {
@@ -152,10 +119,6 @@ class InstallService : Service() {
         private const val TAG = "InstallService"
         private const val CHANNEL_ID = "install"
         private const val NOTIF_ID = 42
-
-        // Bootstrap retry: covers the network coming up shortly after boot.
-        private const val MAX_BOOTSTRAP_ATTEMPTS = 20   // ~2 min at 6s spacing
-        private const val BOOTSTRAP_RETRY_MS = 6_000L
 
         /** Start the service (foreground on O+). Safe to call repeatedly. */
         fun start(context: Context) {

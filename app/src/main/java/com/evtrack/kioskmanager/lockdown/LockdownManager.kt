@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.evtrack.kioskmanager.AdminReceiver
-import com.evtrack.kioskmanager.cdn.CdnClient
+import com.evtrack.kioskmanager.KioskApp
 import com.evtrack.kioskmanager.cdn.ManagedApp
 
 /**
@@ -39,29 +39,50 @@ class LockdownManager(private val context: Context) {
             Log.w(TAG, "Not Device Owner; cannot set lock-task allowlist")
             return
         }
-        // Lobby too, so it can run while the kiosk is pinned when it is installed.
-        val allow = arrayOf(CdnClient.MANAGED_PACKAGE, ManagedApp.LOBBY.packageName, context.packageName)
+        // Every app the Manager installs, whichever of them is the kiosk app.
+        val allow = ManagedApp.entries.map { it.packageName }.plus(context.packageName).toTypedArray()
         dpm.setLockTaskPackages(admin, allow)
         dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         Log.i(TAG, "Lock-task allowlist set: ${allow.joinToString()}")
     }
 
-    /** Bring the managed kiosk app to the foreground so it can pin itself. */
+    /** Bring this device's kiosk app ([KioskApp]) to the foreground so it can pin itself. */
     fun launchManagedApp() {
-        val intent = context.packageManager.getLaunchIntentForPackage(CdnClient.MANAGED_PACKAGE)
+        val pkg = KioskApp.get(context).packageName
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg)
         if (intent == null) {
-            Log.w(TAG, "Managed app ${CdnClient.MANAGED_PACKAGE} not launchable (installed?)")
+            Log.w(TAG, "Kiosk app $pkg not launchable (installed?)")
             return
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
-        Log.i(TAG, "Launched managed app ${CdnClient.MANAGED_PACKAGE}")
+        Log.i(TAG, "Launched kiosk app $pkg")
     }
 
     /** Grant lockdown, then bring the kiosk app to the front. */
     fun applyAndLaunch() {
         applyKioskLockdown()
         launchManagedApp()
+    }
+
+    /**
+     * Start the kiosk app, locked down when the device is meant to be ([LockdownState]).
+     *
+     * When it is not, the allowlist is cleared rather than merely not granted: FrontDesk pins on
+     * "if_whitelisted", so a stale grant left from an earlier configuration would silently re-pin
+     * the device. Does nothing unless the Manager is Device Owner.
+     */
+    fun startKioskApp() {
+        if (!isDeviceOwner()) {
+            Log.w(TAG, "Not Device Owner; not starting the kiosk app")
+            return
+        }
+        if (LockdownState.isEnabled(context)) {
+            applyAndLaunch()
+        } else {
+            clearKioskLockdown()
+            launchManagedApp()
+        }
     }
 
     /**

@@ -11,8 +11,9 @@ It also grants kiosk lockdown on FrontDesk's behalf and can update itself. It is
 deliberately minimal and rarely changed.
 
 **Triggers:** installs happen from the manual buttons in `MainActivity`, from FrontDesk via a
-signature-gated broadcast (`ipc/InstallRequestReceiver`, a pinned `{version, build}`), and at
-boot/provisioning when FrontDesk is absent (bootstrap). Direct server-push is **phase 2** — do
+signature-gated broadcast (`ipc/InstallRequestReceiver`, a pinned `{version, build}`). Nothing
+installs on its own: there is no install at boot or provisioning (the fresh-device bootstrap of
+#31 was removed; the technician installs the kiosk app). Direct server-push is **phase 2** — do
 NOT implement it; keep the seam at `UpdateManager.onServerPushTrigger()` clean.
 
 ## Conventions (match sibling app EvTrackFrontDeskBeta)
@@ -48,11 +49,16 @@ NOT implement it; keep the seam at `UpdateManager.onServerPushTrigger()` clean.
 - `ipc/` — FrontDesk → Manager entry points and their durability:
   - `InstallRequestReceiver` / `LockdownRequestReceiver` — signature-permission-gated broadcasts.
   - `PendingInstall` — durable request record in `filesDir/pending_install.json` (retry queue).
-  - `InstallService` — foreground service that executes a `PendingInstall` or bootstrap.
-  - `BootReceiver` — resumes a pending install, or bootstraps FrontDesk if absent.
+  - `InstallService` — foreground service that executes a `PendingInstall`.
+  - `BootReceiver` — starts the kiosk app (`LockdownManager.startKioskApp`), or resumes a
+    pending install first.
   - `PackageReplacedReceiver` — re-applies lockdown after the Manager replaces itself.
 - `lockdown/` — `LockdownManager` (lock-task allowlist as Device Owner) + `LockdownState`.
 - `provisioning/` — QR/NFC Device Owner provisioning activities (Android 12+).
+- `KioskApp` — the device's kiosk app (FrontDesk or Lobby), set by the technician in Settings;
+  boot and launch follow it. Default `KioskApp.DEFAULT` (FrontDesk): changing
+  the standard app is a Manager release that changes it; a technician's choice is kept. The
+  other app stays installed and paired.
 
 ## Key invariants
 
@@ -101,4 +107,4 @@ These steps are automated as skills in `claude/skills/` (symlinked to `.claude/s
 
 scaffold #21 · CDN updater #22 · install+rollback #23 · watchdog #24 (stub
 `checkManagedAppHealth()`) · UI #25 · server-push #26 (stub `onServerPushTrigger()`) ·
-OS integration/auto-provision #27 · bootstrap on fresh device #31.
+OS integration/auto-provision #27 · bootstrap on fresh device #31 (removed: the technician installs).

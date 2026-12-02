@@ -383,11 +383,6 @@ class MainActivity : AppCompatActivity() {
                 val result = updateManager.updateTo(meta, target) { read, total ->
                     runOnUiThread { onDownloadProgress(meta.versionBuild, read, total) }
                 }
-                if (result.success && target == ManagedApp.FRONTDESK) {
-                    // Deliberate choice of channel, so a later bootstrap restores this one rather
-                    // than dropping the device back to stable. Only FrontDesk is bootstrapped.
-                    updateManager.rememberChannel(channel)
-                }
                 setStatus(result.message)
                 refreshInstalled()
             } catch (e: CancellationException) {
