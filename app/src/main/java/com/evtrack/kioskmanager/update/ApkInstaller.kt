@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
@@ -41,6 +42,10 @@ class ApkInstaller(private val context: Context) {
         val params = PackageInstaller.SessionParams(
             PackageInstaller.SessionParams.MODE_FULL_INSTALL
         )
+        // Every install here is one the technician chose (or an update of one). Saying so lets the
+        // launcher put the app's icon on the home screen, as it does for a store install; with the
+        // default reason (unknown) Launcher3 adds no icon. It skips an icon that is already there.
+        params.setInstallReason(PackageManager.INSTALL_REASON_USER)
 
         val sessionId = installer.createSession(params)
         val deferred = CompletableDeferred<InstallOutcome>()
