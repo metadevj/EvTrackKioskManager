@@ -5,6 +5,17 @@ This file is the source for GitHub release notes when publishing a release.
 
 ---
 
+## [1.3.2] - 2026-12-01
+
+### Changed
+- Gitignore resume.txt
+- Version bump
+- Rename AxLobby to Lobby; larger titles on the choice buttons
+- Install page: "no release yet", and no Install without a release
+- Brand the app with AxLobby's look
+- Add AxLobby, and a paged install screen
+- CLAUDE.md: bring up to date with ARCS, IPC, lockdown and release flow
+- push-release.sh: accept beta too
 ## [1.3.1] - 2026-10-06
 
 ### Changed
