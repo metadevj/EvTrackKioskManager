@@ -5,6 +5,14 @@ This file is the source for GitHub release notes when publishing a release.
 
 ---
 
+## [1.3.3] - 2026-12-02
+
+### Changed
+- Bump version to 1.3.3
+- Installs are user installs, so the launcher adds a home screen icon
+- Kiosk app setting (FrontDesk or Lobby); no installs on their own
+- Leave ARCS publishing as it was; keep the beta/master release fixes
+- Beta is a pre-release, master the main release; only master goes to ARCS
 ## [1.3.2] - 2026-12-01
 
 ### Changed
