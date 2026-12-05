@@ -83,7 +83,7 @@ class CdnClient(private val arcs: ArcsCatalogueClient = ArcsCatalogueClient()) {
         return try {
             val arcsChannel = arcs.channels(app.product)[arcsChannelName(channel)]
                 ?: return ChannelLookup.NoRelease
-            val file = arcsChannel.files.firstOrNull { it.isEida == flavour.eida }
+            val file = arcsChannel.files.firstOrNull { it.isApk && it.isEida == flavour.eida }
                 ?: return ChannelLookup.NoRelease
             val (version, build) = splitVersion(arcsChannel.version)
                 ?: return ChannelLookup.Failed("ARCS version '${arcsChannel.version}' is not MAJOR.MINOR.BUILD")

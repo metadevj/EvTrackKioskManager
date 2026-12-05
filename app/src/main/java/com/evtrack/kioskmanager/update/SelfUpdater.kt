@@ -73,9 +73,10 @@ class SelfUpdater(
             ?: throw ArcsException(
                 "ARCS has no $arcsChannel channel for ${ArcsCredentials.MANAGER_PRODUCT}."
             )
-        val file = published.files.firstOrNull { it.role == "distribution" }
-            ?: published.files.firstOrNull()
-            ?: throw ArcsException("The $arcsChannel Manager release carries no file.")
+        val apks = published.files.filter { it.isApk }
+        val file = apks.firstOrNull { it.role == "distribution" }
+            ?: apks.firstOrNull()
+            ?: throw ArcsException("The $arcsChannel Manager release carries no APK.")
 
         if (!isNewer(published.version, installedVersion())) {
             Log.i(TAG, "Manager ${published.version} on $arcsChannel is not newer than ${installedVersion()}")
