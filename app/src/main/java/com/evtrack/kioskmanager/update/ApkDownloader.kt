@@ -50,7 +50,7 @@ class ApkDownloader {
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     return@withContext Result.failure(
-                        IllegalStateException("Download failed: HTTP $code for $url")
+                        IllegalStateException("Download failed: HTTP $code for ${loggable(url)}")
                     )
                 }
 
@@ -124,11 +124,11 @@ class ApkDownloader {
             } catch (e: CancellationException) {
                 // Cancelled (e.g. user hit Cancel) — clean up the partial file and propagate.
                 tmp.delete()
-                Log.i(TAG, "Download cancelled for $url")
+                Log.i(TAG, "Download cancelled for ${loggable(url)}")
                 throw e
             } catch (e: Exception) {
                 tmp.delete()
-                Log.e(TAG, "Download error for $url", e)
+                Log.e(TAG, "Download error for ${loggable(url)}", e)
                 Result.failure(e)
             } finally {
                 cancelHandle?.dispose()
@@ -142,4 +142,10 @@ class ApkDownloader {
         /** Report download progress at most every ~1 MB. */
         private const val PROGRESS_STEP_BYTES = 1L * 1024 * 1024
     }
+
+    /**
+     * The URL without its query: ARCS download URLs are CloudFront-signed, and the signature and key id in the query
+     * must never reach a log (claude/rules/privacy.md).
+     */
+    private fun loggable(url: String): String = url.substringBefore('?')
 }
