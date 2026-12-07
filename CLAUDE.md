@@ -2,6 +2,26 @@
 
 Guidance for Claude Code when working in this repository.
 
+## Rules (every task)
+
+@claude/rules/git.md
+@claude/rules/working.md
+@claude/rules/where-things-go.md
+@claude/rules/code.md
+@claude/rules/privacy.md
+
+**Spec-driven, with Superpowers:** new features and behaviour changes start as a spec in `claude/specs/` and a
+plan in `claude/plans/`; read [`claude/superpowers.md`](claude/superpowers.md) before any Superpowers skill.
+Shared Claude material is indexed in [`claude/index.md`](claude/index.md); run `scripts/setup_claude.sh` once
+after cloning (links the skills, wires the hooks).
+
+## Context index
+
+| File | What it covers |
+|---|---|
+| [`claude/context/build-and-test.md`](claude/context/build-and-test.md) | Build, lint, signed release, tests, bench installs on a kiosk |
+| [`claude/context/superpowers.md`](claude/context/superpowers.md) | Spec and plan house style, Global Constraints |
+
 ## What this is
 
 **EvTrackKioskManager** — a small, stable **Device Owner** app for the EvTrack Android 14
@@ -22,9 +42,12 @@ NOT implement it; keep the seam at `UpdateManager.onServerPushTrigger()` clean.
 - Gradle wrapper 8.13, AGP 8.5.x, Kotlin 1.9.x, Java 17.
 - Package / namespace / applicationId: `com.evtrack.kioskmanager`.
 - minSdk 26, compileSdk 34, targetSdk 34.
-- Version: root `VERSION` file is the single source of truth (bump with
-  `scripts/bump-version.sh`). versionCode = `MAJOR*10000 + MINOR*100 + BUILD`
-  (1.3.1 → 10301) — see `app/build.gradle`.
+- Version: root `VERSION` file is the single source of truth. Bump it on `dev` when new
+  work STARTS, at the level of the work (`scripts/bump-version.sh build|minor|major`), never on
+  `beta`/`master`. versionCode = `MAJOR*10000 + MINOR*100 + BUILD` (1.3.1 → 10301) — see
+  `app/build.gradle`.
+- Merges go forward only: `dev` → `beta` → `master`, never back. RELEASE.md notes are written on
+  `dev`; `beta`/`master` take merges and tags only (WORKFLOW.md).
 - Dependencies stay MINIMAL: androidx core/appcompat/constraintlayout/material/lifecycle +
   kotlinx-coroutines-android. **No Firebase, no Compose, no OkHttp** — plain
   `HttpURLConnection` + `org.json`, XML layouts.
@@ -94,14 +117,15 @@ Android SDK (`local.properties` `sdk.dir` or `ANDROID_HOME`).
 
 ## Branching & release
 
-`feature/*` → `dev` → `beta` → `master` — see `WORKFLOW.md`. Releases are cut from `beta`
-(branch-suffixed tag) or `master` (plain `vX.Y.Z`) via `release.sh` / `push-release.sh`;
-`RELEASE.md` holds the notes. `scripts/publish-release.sh` uploads to `evtrack-releases` and
+`feature/*` → `dev` → `beta` → `master`, forward only — see `WORKFLOW.md`. VERSION and the
+`RELEASE.md` entry are written on `dev`; releases are tagged on `beta` (`vX.Y.Z-beta`) and
+`master` (`vX.Y.Z`) via `release.sh` / `push-release.sh`. `scripts/publish-release.sh` uploads to `evtrack-releases` and
 registers with ARCS (beta channel; an admin promotes to stable). `publish-cdn.sh` is still
 needed because QR provisioning downloads the Manager from the CDN. See `docs/ARCS-RELEASES.md`.
 
-These steps are automated as skills in `claude/skills/` (symlinked to `.claude/skills`):
-`pr-beta`, `pr-main`, `cut-release`, `publish-apks`, `ship`.
+These steps have skills in `claude/skills/` (linked into `.claude/` by `scripts/setup_claude.sh`):
+`pr-beta`, `pr-main`, `cut-release`, `publish-apks`, `ship`. Claude checks, gates and builds; merges into
+`beta`/`master`, tags, release scripts and publishing are the owner's (`claude/rules/git.md`).
 
 ## Issue map
 

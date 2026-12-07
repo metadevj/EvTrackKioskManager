@@ -20,6 +20,12 @@ data class ArcsFile(
      * no field for it, and `role` is `distribution` for both builds.
      */
     val isEida: Boolean get() = fileName.contains("eida", ignoreCase = true)
+
+    /**
+     * A release can carry other platforms' builds next to the APK (Lobby ships a Windows installer),
+     * and nothing but the file name says which is which.
+     */
+    val isApk: Boolean get() = fileName.endsWith(".apk", ignoreCase = true)
 }
 
 /** The newest RELEASED build on one channel. */

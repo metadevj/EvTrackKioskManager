@@ -1,19 +1,23 @@
 ---
 name: cut-release
-description: Use when the user asks to cut, tag, or publish a Kiosk Manager release - "cut a release", "release this", "tag it", "/cut-release" - after pr-main has promoted beta to master. An argument of build, minor, or major overrides the inferred version bump.
+description: Use when the user asks to cut, tag, or publish a Kiosk Manager release - "cut a release", "release this", "tag it", "/cut-release" - after pr-main has promoted beta to master. It releases the VERSION that came from dev; it never bumps.
 ---
 
 # Cut a Kiosk Manager release
 
+> **Who runs what** (`claude/rules/git.md`, enforced by `claude/hooks/guard.py`): Claude checks, gates and builds,
+> and may commit and push on `dev` / feature branches and open a PR. Every merge into `beta` or `master`, every tag,
+> push to them, release script and publish is the owner's: Claude shows the exact commands, waits, then verifies.
+
 ## Purpose
 
 Turn the current state of `master` into a tagged GitHub Release with a signed APK, then register
-it with ARCS: **infer the bump, build signed from AWS-held keys, draft the notes, pause once for
-approval, tag, push, verify, publish.**
+it with ARCS: **check the version and notes that came from dev, build signed from AWS-held keys,
+pause once for approval, hand the owner the tag, push and publish, verify.** Merges only go forward (`dev` -> `beta` ->
+`master`), so nothing is committed on master and nothing is merged back.
 
-The flow wraps the repo's own scripts (`scripts/bump-version.sh`, `./build.sh`, `./release.sh`,
-`./push-release.sh`, `scripts/publish-release.sh`) and answers their prompts, so their checks still
-run.
+The owner runs the repo's own scripts (`./release.sh`, `./push-release.sh`,
+`scripts/publish-release.sh`), so their checks still run; Claude runs only `./build.sh`.
 
 ## Choosing the version
 
@@ -27,7 +31,8 @@ Rules:
   version it cannot install.
 - Keep MINOR and BUILD each below 100, or the arithmetic collides (1.2.100 and 1.3.0 both give
   10300).
-- `bump-version.sh` always increments BUILD, which is always safe. A hand-picked version is fine
+- VERSION is bumped on dev when the work starts (`scripts/bump-version.sh build|minor|major`).
+  `bump-version.sh` always increments BUILD, which is always safe. A hand-picked version is fine
   under this scheme as long as it goes up - 1.3.1 after 1.2.5 is legal (10301 > 10205).
 
 Before 1.3.1 the code was the BUILD component alone, so codes ran 2, 4, 5. Everything under the new
@@ -54,35 +59,40 @@ readable. The script's `evtrack/frontdesk/android-signing` is the live one.
 
 ## Preconditions (abort if any fails)
 
-- Current branch is `master`, working tree clean, in sync with origin (`release.sh` enforces the
-  branch; check the rest yourself).
+- `origin/master` contains `origin/beta` (pr-main done). Claude builds from a detached
+  `git checkout --detach origin/master`, never on the `master` branch itself.
 - Everything intended is already promoted (pr-main).
 - `gh auth status` logged in.
 - `aws sts get-caller-identity --profile "${EVTRACK_RELEASES_AWS_PROFILE:-evtrack-releases}"` works.
 - `apksigner` and `aapt2` on PATH - `publish-release.sh` needs them and does NOT find them itself:
   `export PATH="$HOME/Android/Sdk/build-tools/37.0.0:$PATH"`.
 
-## Step 1 - Infer the bump
+## Step 1 - Check the version and notes
 
-From `git log $(git describe --tags --abbrev=0)..HEAD --oneline`:
-
-- any `feat:` commit: propose `minor`
-- only fixes, docs, chores: propose `build`
-- `major` is NEVER inferred
-- a skill argument overrides the inference
-
-## Step 2 - Bump and build
+VERSION and the RELEASE.md entry were written on dev and merged forward; this skill writes neither.
 
 ```bash
-./scripts/bump-version.sh <level>        # VERSION only; the commit comes after approval
 cat VERSION
+git tag --list 'v[0-9]*' | sed -E 's/^v//; s/-.*$//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1
+awk "/^## \[$(cat VERSION)\]/{f=1; print; next} /^## \[/{f=0} f" RELEASE.md
+```
+
+- VERSION must be above every released version except its own beta (`v<VERSION>-beta` is
+  expected; `v<VERSION>` must not exist).
+- The entry must exist and be dated (not `unreleased`).
+
+If either fails, STOP: the fix is on dev (bump, or write the entry there), then pr-beta and
+pr-main again. Never bump or edit RELEASE.md on master.
+
+## Step 2 - Build
+
+```bash
 eval "$(./scripts/fetch-signing-env.sh)" && ./build.sh --clean
 ./scripts/fetch-signing-env.sh --clean
 ```
 
-Build AFTER the bump so the APK embeds the new versionCode - `push-release.sh` verifies that with
-aapt2 and rejects stale APKs. Expect ONE signed universal APK, staged as
-`dist/evtrack-kiosk-manager-universal-release.apk`.
+Expect ONE signed universal APK, staged as `dist/evtrack-kiosk-manager-universal-release.apk`.
+`push-release.sh` checks its versionCode against VERSION with aapt2.
 
 Confirm before going on:
 
@@ -91,79 +101,43 @@ apksigner verify --print-certs dist/evtrack-kiosk-manager-universal-release.apk 
 # must be 29b5f0b45d9a3d67a15460f9f94444f78288fc7c211bbc95c01391fd8df2a8ab
 ```
 
-## Step 3 - Draft the release notes
+## Step 3 - The approval pause
 
-Write the entry into `RELEASE.md`, newest first:
+Show the RELEASE.md entry, the version and the tag (`v<VERSION>`), and the commands below. STOP for an explicit yes.
 
-```markdown
-## [<VERSION>] - <YYYY-MM-DD>
+## Step 4 - The owner tags, pushes and publishes
 
-### Added
-### Changed
-### Fixed
-```
-
-Categorise the commits since the last tag; drop chores, version bumps and merge noise. Write what
-changed for the reader, not raw commit subjects. Omit empty sections.
-
-## Step 4 - The approval pause (the only one)
-
-Show the drafted notes, the new version and the tag (`v<VERSION>` - no branch suffix on this
-repo). STOP for an explicit yes. Nothing is committed, tagged or pushed before it.
-
-## Step 5 - Commit and tag
+Claude never runs these (the guard blocks them). The owner, in a terminal:
 
 ```bash
-git add VERSION && git commit -m "Bump version to $(cat VERSION)"
-git add RELEASE.md && git commit -m "Release $(cat VERSION)"
-printf '\nY\n' | EDITOR=true ./release.sh     # entry exists, so it skips to tagging
-git show "v$(cat VERSION):RELEASE.md" | grep "\[$(cat VERSION)\]"
+git checkout master && git pull --ff-only
+./release.sh                       # checks the entry, tags v<VERSION>, commits nothing
+./push-release.sh                  # pushes the tag, waits for the GitHub Release, uploads the APK
+export PATH="$HOME/Android/Sdk/build-tools/37.0.0:$PATH"
+EVTRACK_RELEASES_AWS_PROFILE=evtrack-releases scripts/publish-release.sh <apk from the GitHub release>
 ```
 
-`release.sh` opens `$EDITOR` to refine notes and then asks to commit and tag. The notes are already
-written and approved, so a no-op editor is correct - but ONLY because Step 4 happened. The final
-grep proves the notes are inside the tagged commit, which is what the GitHub workflow publishes.
+`push-release.sh` uploads the APK that Claude built in Step 2 (`app/build/outputs/apk/release/`), so the owner runs it
+in the same checkout. The publish-apks skill stages the APK from the GitHub release for the last line.
 
-Never delete or move a PUSHED tag. A local unpushed tag that missed the notes may be re-created.
-
-## Step 6 - Push and upload
+## Step 5 - Verify
 
 ```bash
-printf 'Y\n' | ./push-release.sh
-```
-
-It verifies the APK versionCode against VERSION, pushes branch and tag, waits for the
-tag-triggered GitHub Release and uploads the APK.
-
-## Step 7 - Verify
-
-```bash
+git fetch origin --tags
+git show "v$(cat VERSION):RELEASE.md" | grep "\[$(cat VERSION)\]"     # notes are in the tagged commit
 gh release view "v$(cat VERSION)" --json url,assets \
   --jq '{url, apks: [.assets[].name | select(endswith(".apk"))]}'
+aws s3 ls "s3://evtrack-releases/releases/evtrack-kiosk-manager/$(cat VERSION)/" --profile evtrack-releases
 ```
 
-Pass: the release exists and lists the APK. If the upload poll timed out, retry
-`gh release upload` once the release appears; never re-tag to retrigger.
-
-## Step 8 - Publish to ARCS
-
-Run the publish-apks flow. The release is not finished until ARCS registration succeeds; re-running
-resumes safely.
-
-## Step 9 - Back-merge
-
-```bash
-git checkout beta && git merge master && git push origin beta
-git checkout dev  && git merge beta   && git push origin dev
-```
-
-`RELEASE.md` and the bump are minted on `master`, so they have to flow back down the whole line.
-Stopping at `beta` leaves `dev` - where the next work starts - behind every release, and the next
-pr-beta then carries a VERSION conflict for no reason.
+Pass: the tag carries the notes, the release lists the APK, and S3 has the APK and `manifest.json`. Never delete or
+move a pushed tag; a bad release is fixed by new work on dev.
 
 ## Red Flags - STOP
 
-- "Tag exists, delete and re-tag" - a published tag is immutable; bump instead.
+- "Tag exists, delete and re-tag" - a published tag is immutable; bump on dev instead.
+- "Bump it here on master, it's quicker" - VERSION and notes come from dev; master takes merges only.
+- "Merge master back into beta/dev" - merges only go forward.
 - "Continue without signing, fix it later" - an unsigned Manager is useless; abort.
 - "Use 1.3.1, it reads better" - that is versionCode 1 after 5; see the versionCode trap.
 - "Skip the notes approval, it's urgent" - it is the release's only human check.
@@ -175,11 +149,9 @@ pr-beta then carries a VERSION conflict for no reason.
 
 | Step | Command | Pass condition |
 |---|---|---|
-| Bump | `./scripts/bump-version.sh <level>` | VERSION updated, last component increased |
+| Check | VERSION vs tags, RELEASE.md entry | above last release, entry dated |
 | Build | `eval "$(./scripts/fetch-signing-env.sh)" && ./build.sh --clean` | 1 signed APK, cert `29b5f0b4…`; then `--clean` |
-| Notes | edit `RELEASE.md`, show user | explicit yes |
-| Tag | commit VERSION + RELEASE.md; `./release.sh` | tag exists AND contains the notes entry |
-| Push | `./push-release.sh` | branch+tag pushed, APK uploaded |
+| Approve | show entry, version, tag, owner's commands | explicit yes |
+| Tag + push (owner) | `./release.sh`, `./push-release.sh` | tag exists AND contains the notes entry; APK uploaded |
 | Verify | `gh release view --json url,assets` | release URL with the APK |
-| ARCS | publish-apks flow | S3 verified + registration succeeded |
-| Back-merge | master -> beta -> dev | both carry RELEASE.md and the bump |
+| ARCS (owner) | publish-apks: Claude stages, owner publishes | S3 verified + registration succeeded |

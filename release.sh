@@ -1,26 +1,20 @@
 #!/bin/bash
 # =============================================================================
-# Prepare a release: draft RELEASE.md entry, commit, and tag
+# Release notes (on dev) and release tags (on beta / master)
 # =============================================================================
 #
 # Usage:
-#   ./release.sh              # Draft release notes, open editor, commit & tag
-#   ./release.sh --dry-run    # Show what would be added, don't modify anything
+#   ./release.sh              # dev/feature: draft or edit the RELEASE.md entry, commit it
+#                             # beta/master: tag the VERSION that was merged in
+#   ./release.sh --dry-run    # show what would happen, change nothing
 #
-# Prerequisites:
-#   - On beta (pre-release, tag v<VERSION>-beta) or master (main release, tag v<VERSION>).
-#     A VERSION is released on beta first, then on master with the same VERSION.
-#   - All code changes committed
-#   - VERSION bumped (via scripts/bump-version.sh) for each new beta release
+# Work merges FORWARD only: dev -> beta -> master, never back (WORKFLOW.md). So everything that
+# beta and master carry is written on dev: the VERSION bump (when the work starts) and the
+# RELEASE.md entry. beta and master only receive merges and tags:
 #
-# What it does:
-#   1. Reads version from VERSION file (MAJOR.MINOR.BUILD)
-#   2. Collects commits since the last tag (or recent 20 if no tags)
-#   3. Prepends a draft entry to RELEASE.md
-#   4. Opens your editor to refine the notes
-#   5. Commits RELEASE.md and creates an annotated tag
-#
-# Tag format: v{VERSION} on master, v{VERSION}-beta on beta (e.g. v1.0.2, v1.3.2-beta)
+#   dev:    VERSION bumped at the start of the work; this script drafts and commits the notes
+#   beta:   tag v<VERSION>-beta (GitHub pre-release)
+#   master: tag v<VERSION>      (main release, "Latest")
 #
 # =============================================================================
 set -e
@@ -28,162 +22,117 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-VERSION=$(cat VERSION | tr -d '[:space:]')
+VERSION=$(tr -d '[:space:]' < VERSION)
 BRANCH=$(git branch --show-current)
 DATE=$(date +%Y-%m-%d)
 RELEASE_FILE="RELEASE.md"
 DRY_RUN=false
+[ "$1" == "--dry-run" ] && DRY_RUN=true
 
-if [ "$1" == "--dry-run" ]; then
-    DRY_RUN=true
-fi
+[ -n "$BRANCH" ] || { echo "Error: detached HEAD"; exit 1; }
+[ -f "$RELEASE_FILE" ] || { echo "Error: $RELEASE_FILE not found"; exit 1; }
 
-# ── Checks ──────────────────────────────────────────────────────────────────
+# versionCode as app/build.gradle computes it
+code() { local IFS=.; set -- $1; echo $(( ${1:-0} * 10000 + ${2:-0} * 100 + ${3:-0} )); }
 
-# Releases come from beta (bench/ARCS beta channel) or master (production). Work happens on dev and
-# feature branches, which are landed on beta first - see WORKFLOW.md.
-if [ "$BRANCH" != "master" ] && [ "$BRANCH" != "beta" ]; then
-    echo "Error: releases must be cut from beta or master, not '$BRANCH'."
-    echo "  Land your work first:  git checkout beta && git merge $BRANCH"
-    exit 1
-fi
+# Highest released version, from the tags (v1.3.3, v1.3.3-beta, ...)
+LAST_RELEASED=$(git tag --list 'v[0-9]*' | sed -E 's/^v//; s/-.*$//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
 
-# Tag: plain on master, branch-suffixed on beta.
+has_entry() { grep -q "^## \[${VERSION}\]" "$RELEASE_FILE"; }
+
 case "$BRANCH" in
-    master) TAG="v${VERSION}" ;;
-    *)      TAG="v${VERSION}-${BRANCH}" ;;
-esac
+# ── beta / master: tag only ─────────────────────────────────────────────────
+beta|master)
+    if [ "$BRANCH" = master ]; then TAG="v${VERSION}"; else TAG="v${VERSION}-beta"; fi
 
-if [ ! -f "$RELEASE_FILE" ]; then
-    echo "Error: $RELEASE_FILE not found"
-    exit 1
-fi
-
-if git rev-parse "$TAG" >/dev/null 2>&1; then
-    echo "Error: Tag $TAG already exists"
-    echo "  Bump VERSION before running release.sh:"
-    echo "    ./scripts/bump-version.sh"
-    exit 1
-fi
-
-# Check for uncommitted changes (except RELEASE.md itself)
-if [ -n "$(git status --porcelain | grep -v RELEASE.md)" ]; then
-    echo "Error: Uncommitted changes detected"
-    echo "  Commit or stash your changes before releasing"
-    echo ""
-    git status --short
-    exit 1
-fi
-
-# ── Collect commits since last tag ──────────────────────────────────────────
-
-LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
-
-if [ -n "$LAST_TAG" ]; then
-    echo "Commits since $LAST_TAG:"
-    COMMITS=$(git log "${LAST_TAG}..HEAD" --pretty=format:"- %s" --no-merges)
-else
-    echo "No previous tags found. Showing recent commits:"
-    COMMITS=$(git log --pretty=format:"- %s" --no-merges -20)
-fi
-
-echo "$COMMITS"
-echo ""
-
-# ── Dry run stops here ─────────────────────────────────────────────────────
-
-if [ "$DRY_RUN" = true ]; then
-    echo "--- Dry run ---"
-    echo "Would create: $RELEASE_FILE entry for [$VERSION] - $DATE"
-    echo "Would create: git tag $TAG"
-    echo "  Version:  $VERSION"
-    echo "  Branch:   $BRANCH"
-    exit 0
-fi
-
-# ── Check for existing entry ────────────────────────────────────────────────
-
-if grep -q "## \[${VERSION}\]" "$RELEASE_FILE"; then
-    echo "RELEASE.md already has an entry for [$VERSION]."
-    echo ""
-    read -r -p "Skip to tagging? [y/N] " response
-    if [[ "$response" =~ ^[Yy]$ ]]; then
-        git tag -a "$TAG" -m "Release $VERSION"
-        echo "Tagged: $TAG"
-        echo ""
-        echo "Push with:"
-        echo "  ./push-release.sh"
-        exit 0
-    else
-        echo "Aborted."
+    if git rev-parse "$TAG" >/dev/null 2>&1; then
+        echo "Error: tag $TAG already exists."
+        echo "  A new release needs new work on dev, with VERSION bumped there, merged forward."
         exit 1
     fi
-fi
+    if ! has_entry; then
+        echo "Error: $RELEASE_FILE has no entry for [$VERSION]."
+        echo "  Release notes are written on dev (./release.sh there) and merged forward."
+        exit 1
+    fi
+    if grep -q "^## \[${VERSION}\] - unreleased" "$RELEASE_FILE"; then
+        echo "Error: the [$VERSION] entry is still marked unreleased."
+        echo "  Date it on dev (./release.sh there) and merge forward."
+        exit 1
+    fi
+    if [ -n "$(git status --porcelain)" ]; then
+        echo "Error: uncommitted changes. beta and master take merges only."
+        git status --short
+        exit 1
+    fi
 
-# ── Draft release entry ────────────────────────────────────────────────────
+    echo "Tag:     $TAG"
+    echo "Branch:  $BRANCH"
+    echo "Commit:  $(git log --oneline -1)"
+    if [ "$DRY_RUN" = true ]; then
+        echo "--- Dry run: no tag created ---"
+        exit 0
+    fi
+    read -r -p "Create tag $TAG? [Y/n] " response
+    [[ "$response" =~ ^[Nn]$ ]] && { echo "Aborted."; exit 1; }
+    git tag -a "$TAG" -m "Release $VERSION"
+    echo "Tagged: $TAG"
+    echo "Push with: ./push-release.sh"
+    ;;
 
-DRAFT=$(cat <<EOF
-## [$VERSION] - $DATE
+# ── dev / feature: release notes ────────────────────────────────────────────
+*)
+    if [ -n "$LAST_RELEASED" ] && [ "$(code "$VERSION")" -le "$(code "$LAST_RELEASED")" ]; then
+        echo "Error: VERSION $VERSION is not above the last release ($LAST_RELEASED)."
+        echo "  Bump it for the work first: ./scripts/bump-version.sh [build|minor|major]"
+        exit 1
+    fi
+    if [ -n "$(git status --porcelain | grep -v " $RELEASE_FILE\$")" ]; then
+        echo "Error: uncommitted changes. Commit the work before writing its notes."
+        git status --short
+        exit 1
+    fi
 
-### Changed
-$COMMITS
+    LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+    if [ -n "$LAST_TAG" ]; then
+        COMMITS=$(git log "${LAST_TAG}..HEAD" --pretty=format:"- %s" --no-merges)
+    else
+        COMMITS=$(git log --pretty=format:"- %s" --no-merges -20)
+    fi
+    echo "Commits since ${LAST_TAG:-the start}:"
+    echo "$COMMITS"
+    echo ""
 
-EOF
-)
+    if [ "$DRY_RUN" = true ]; then
+        echo "--- Dry run ---"
+        if has_entry; then echo "Would edit and date the [$VERSION] entry"; else echo "Would add a [$VERSION] - $DATE entry"; fi
+        exit 0
+    fi
 
-# Prepend draft after the "---" separator
-TMPFILE=$(mktemp)
-awk -v draft="$DRAFT" '
-    /^---$/ && !inserted {
-        print
-        print ""
-        printf "%s", draft
-        inserted=1
-        next
-    }
-    { print }
-' "$RELEASE_FILE" > "$TMPFILE"
-mv "$TMPFILE" "$RELEASE_FILE"
+    if has_entry; then
+        # Keep the entry; date it if it is still "unreleased"
+        sed -i "s/^## \[${VERSION}\] - unreleased\$/## [${VERSION}] - ${DATE}/" "$RELEASE_FILE"
+    else
+        DRAFT=$(printf '## [%s] - %s\n\n### Changed\n%s\n\n' "$VERSION" "$DATE" "$COMMITS")
+        TMPFILE=$(mktemp "$RELEASE_FILE.XXXXXX")
+        awk -v draft="$DRAFT" '
+            /^---$/ && !inserted { print; print ""; print draft; inserted=1; next }
+            { print }
+        ' "$RELEASE_FILE" > "$TMPFILE"
+        mv "$TMPFILE" "$RELEASE_FILE"
+    fi
 
-echo "Draft entry added to $RELEASE_FILE"
-echo ""
+    EDITOR="${EDITOR:-${VISUAL:-vi}}"
+    echo "Sort the entry under ### Added / Changed / Fixed / Removed; drop chores and merge noise."
+    read -r -p "Press Enter to open $EDITOR (Ctrl+C to abort)..."
+    $EDITOR "$RELEASE_FILE"
 
-# ── Open editor ─────────────────────────────────────────────────────────────
-
-EDITOR="${EDITOR:-${VISUAL:-vi}}"
-echo "Opening $EDITOR to refine release notes..."
-echo "  Categorize commits under: ### Added, ### Changed, ### Fixed, ### Removed"
-echo "  Remove irrelevant commits (chores, typos, etc.)"
-echo ""
-read -r -p "Press Enter to open editor (or Ctrl+C to abort)..."
-$EDITOR "$RELEASE_FILE"
-
-# ── Confirm ─────────────────────────────────────────────────────────────────
-
-echo ""
-echo "--- Release entry for $VERSION ---"
-awk "/^## \[${VERSION}\]/{found=1; print; next} /^## \[/{found=0} found{print}" "$RELEASE_FILE"
-echo "---"
-echo ""
-echo "  Tag:     $TAG"
-echo "  Branch:  $BRANCH"
-echo ""
-read -r -p "Commit and tag $TAG? [Y/n] " response
-if [[ "$response" =~ ^[Nn]$ ]]; then
-    echo "Aborted. RELEASE.md has been modified but not committed."
-    exit 1
-fi
-
-# ── Commit and tag ──────────────────────────────────────────────────────────
-
-git add "$RELEASE_FILE"
-git commit -m "Release $VERSION"
-git tag -a "$TAG" -m "Release $VERSION"
-
-echo ""
-echo "Done!"
-echo "  Committed: Release $VERSION"
-echo "  Tagged:    $TAG"
-echo ""
-echo "Push with:"
-echo "  ./push-release.sh"
+    echo ""
+    awk "/^## \[${VERSION}\]/{found=1; print; next} /^## \[/{found=0} found{print}" "$RELEASE_FILE"
+    read -r -p "Commit these notes for $VERSION on $BRANCH? [Y/n] " response
+    [[ "$response" =~ ^[Nn]$ ]] && { echo "Aborted. $RELEASE_FILE is modified but not committed."; exit 1; }
+    git add "$RELEASE_FILE"
+    git commit -m "Release notes for $VERSION"
+    echo "Committed. Land it on beta (pr-beta), then tag there with ./release.sh."
+    ;;
+esac
