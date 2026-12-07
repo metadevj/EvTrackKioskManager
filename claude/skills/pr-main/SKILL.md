@@ -5,10 +5,14 @@ description: Use when the user asks to promote beta to master, or to prepare a r
 
 # Promote beta to master
 
+> **Who runs what** (`claude/rules/git.md`, enforced by `claude/hooks/guard.py`): Claude checks, gates and builds,
+> and may commit and push on `dev` / feature branches and open a PR. Every merge into `beta` or `master`, every tag,
+> push to them, release script and publish is the owner's: Claude shows the exact commands, waits, then verifies.
+
 ## Purpose
 
 Move what is on `beta` onto `master` so a release can be cut: **check the branch, see exactly what
-would promote, gate the merged result, merge, verify** - and nothing else. No bump, no tag, no
+would promote, gate it, hand the owner the merge, verify** - and nothing else. No bump, no tag, no
 artefacts. Those belong to cut-release.
 
 ## Preconditions - CHECK THE BRANCH FIRST (abort if any fails)
@@ -39,58 +43,59 @@ git diff --stat origin/master...origin/beta
 Show the user this list first. If empty, STOP: `master` already contains `beta` and the next step
 is cut-release, not this.
 
-## Step 2 - Gate the merged result
+## Step 2 - Gate what would land
+
+Merges only go forward, so `master` is an ancestor of `beta` and the promoted tree IS `beta`'s. Gate it without
+touching either branch:
 
 ```bash
-git checkout master && git pull
-git merge --no-commit --no-ff origin/beta     # inspect before committing
+git merge-base --is-ancestor origin/master origin/beta || echo "STOP: master has commits beta lacks"
+git checkout --detach origin/beta
 ./build.sh --clean
 ./gradlew lintRelease
+git checkout -          # back where you started
 ```
 
-This repo has **no unit tests** (no `testImplementation`, no `app/src/test`), so the gate is a clean
-release build plus lint - state that rather than implying tests ran. Judge lint from
-`app/build/reports/lint-results-release.xml`; new `severity="Error"` entries touching promoted files
-are red: stop.
+This repo has **no unit tests**, so the gate is a clean release build plus lint - state that rather than implying
+tests ran. Judge lint from `app/build/reports/lint-results-release.xml`; new `severity="Error"` entries touching
+promoted files are red: stop. If `master` is not an ancestor of `beta`, STOP and show the user: something was
+committed on master.
 
-Conflicts are unusual here (master is normally an ancestor of beta). If one appears, STOP and show
-both sides - never guess on the production branch.
+## Step 3 - The owner merges, then verify
 
-If the gate fails, abort the merge (`git merge --abort`) and return the user to `beta`; master must
-never be left mid-merge.
-
-## Step 3 - Merge and verify
+Hand the owner the promotion (Claude never merges into or pushes `master`):
 
 ```bash
-git commit -m "Merge beta into master for <version or purpose>"
+git checkout master && git pull --ff-only
+git merge --no-ff origin/beta -m "Merge beta into master for <version>"
 git push origin master
-git merge-base --is-ancestor origin/beta origin/master && echo "beta is contained in master"
-git log --oneline -3
 ```
 
-A PR is optional (no branch protection, no PR CI) and a direct merge commit is the house style,
-matching "Merge dev into master for 1.1.4" in the history. Use a PR only when the user wants the
-diff reviewed in GitHub:
+When they say it is done:
 
 ```bash
-gh pr create --base master --head beta --title "Promote beta to master" --body "<what lands>"
-gh pr merge --merge
+git fetch origin
+git merge-base --is-ancestor origin/beta origin/master && echo "beta is contained in master"
+git log --oneline -3 origin/master
 ```
 
 ## Step 4 - Hand over
 
 Report what promoted (the Step 1 list), the merge commit, and that the next step is cut-release -
-which does the bump, signed build, notes, tag, GitHub release and ARCS publish.
+which does the signed build, tag, GitHub release and ARCS publish.
 
-Do NOT bump the version here. `bump-version.sh` runs inside cut-release, after the promotion, so a
-version is only minted for a release that actually happens.
+Do NOT bump the version or edit RELEASE.md here. Both were written on dev and merged forward;
+master only takes merges and tags.
 
 ## Red Flags - STOP
 
 - "Run it from master, it's the same merge" - the guard is the point: promotion starts on beta, so
   what you are promoting is what was bench-tested.
 - "Promote straight from a feature branch" - that skips beta entirely; use pr-beta first.
-- "Bump the version while promoting" - cut-release owns the bump.
+- "Bump the version while promoting" - VERSION is bumped on dev when work starts, never here.
+- "Merge master back into beta/dev afterwards" - merges only go forward; nothing is committed on
+  master, so there is nothing to bring back.
 - "Squash beta into master" - the history is merge commits; keep it.
 - "Force push master to match beta" - never. Merge.
+- "Run the merge myself, the owner said promote" - the merge is the owner's; the guard blocks it.
 - "Nothing to promote, so merge anyway" - an empty promotion is a no-op commit; go to cut-release.

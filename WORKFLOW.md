@@ -17,40 +17,45 @@ feature/*  →  dev  →  beta  →  master
 | `beta`      | Integration and bench testing — **pre-release** `v<VERSION>-beta` |
 | `master`    | Production — **main release** `v<VERSION>` (GitHub "Latest") |
 
-Work on `dev` (or a feature branch off it). When it is good, land it on `beta`,
-bench-test the pre-release, then promote `beta` to `master` and cut the main release
-with the same VERSION. `release.sh` tags `v<VERSION>-beta` on `beta` and `v<VERSION>` on
-`master`; each is its own signed build. On GitHub the beta tag is a pre-release and never
-"Latest"; the master tag is the main release and becomes "Latest".
+**Merge forward only: `dev` → `beta` → `master`. Never merge back.** Everything `beta`
+and `master` carry is written on `dev`, so they only ever receive merges and tags:
+
+1. **Start the work on `dev`:** bump VERSION first, at the level the work warrants
+   (`./scripts/bump-version.sh build|minor|major`, see [Versioning](#versioning)), and commit it.
+2. **Do the work** on `dev` (or a feature branch off it).
+3. **Write the notes on `dev`:** `./release.sh` drafts and commits the RELEASE.md entry for VERSION.
+4. **Land on `beta`** and bench-test the pre-release: `release.sh` on `beta` tags `v<VERSION>-beta`.
+5. **Promote `beta` to `master`** and cut the main release with the same VERSION: `release.sh` on
+   `master` tags `v<VERSION>`.
+
+Each tag is its own signed build. On GitHub the beta tag is a pre-release and never "Latest"; the
+master tag is the main release and becomes "Latest".
 
 ```bash
 git checkout beta   && git merge dev  && git push origin beta     # land work for bench testing
 git checkout master && git merge beta && git push origin master   # promote for release
 ```
 
-After a release, the bump and `RELEASE.md` are minted on `master`, so merge back
-down the line or `beta` and `dev` fall behind every release:
-
-```bash
-git checkout beta && git merge master && git push origin beta
-git checkout dev  && git merge beta   && git push origin dev
-```
+Nothing is committed on `beta` or `master`, so `dev` never falls behind and needs no merge
+back. The next piece of work starts with the next bump on `dev`.
 
 ### Claude Code skills
 
-The steps above are automated, with their gates and guards, in `claude/skills/`:
+The steps above have skills, with their gates and guards, in `claude/skills/`. Claude runs the checks, gates
+and builds; every merge into `beta`/`master`, tag, release script and publish is the developer's, and the skill
+hands over the exact commands (`claude/rules/git.md`, enforced by `claude/hooks/guard.py`):
 
 | Skill | Runs from | Does |
 |-------|-----------|------|
-| `pr-beta` | `dev` or `feature/*` | sync `beta` in, gate, PR, merge, verify |
-| `pr-main` | `beta` only | show what promotes, gate, merge to `master` |
-| `cut-release` | `master` | bump, signed build, notes, tag, GitHub release, ARCS publish, back-merge |
-| `publish-apks` | — | APK from the GitHub release → `evtrack-releases` → register with ARCS |
-| `ship` | — | all three phases on one approval |
+| `pr-beta` | `dev` or `feature/*` | check the bump and notes, gate, push, open the PR; the developer merges |
+| `pr-main` | `beta` only | show what promotes, gate `beta`'s tree; the developer merges to `master` |
+| `cut-release` | `master` | check, signed build; the developer tags, pushes and publishes |
+| `publish-apks` | — | stage the APK from the GitHub release; the developer publishes to ARCS |
+| `ship` | — | all three phases, one approval for the plan, the developer's steps handed over |
 
-`claude/` is the shared, reviewable copy and is committed. `/.claude/` is
-gitignored for local context; `.claude/skills` is a symlink to `claude/skills`
-so Claude Code still discovers them.
+`claude/` is the shared, reviewable copy and is committed (index: `claude/index.md`). `/.claude/` is
+gitignored and personal; `scripts/setup_claude.sh` links the shared skills into it and wires the hooks.
+New work is spec-driven with the Superpowers plugin: `claude/superpowers.md`.
 
 ## Development
 
@@ -73,6 +78,12 @@ Single source of truth is the root **`VERSION`** file (`MAJOR.MINOR.BUILD`).
 | 1.2.5   | 10205 |
 | 1.3.1   | 10301 |
 | 2.0.0   | 20000 |
+
+**Bump when new work starts, on `dev`**, at the level of the work: `build` for fixes and small
+changes, `minor` for features, `major` for breaking changes. A bump that turns out too small is
+raised on `dev` before the work lands on `beta`. `beta` and `master` are never bumped
+(`bump-version.sh` refuses there), and `release.sh` on `dev` refuses a VERSION that is not above
+the last released tag.
 
 Keep **MINOR and BUILD each below 100**, or the arithmetic collides (1.2.100
 and 1.3.0 would both be 10300). Any version you pick must be numerically
@@ -109,18 +120,19 @@ the stable permalink works:
 https://github.com/metadevj/EvTrackKioskManager/releases/latest/download/evtrack-kiosk-manager-universal-release.apk
 ```
 
-## Releasing (from `master`)
+## Releasing
+
+VERSION and the RELEASE.md entry already came from `dev` (see [Branching](#branching)).
 
 ```bash
-git checkout master && git merge beta  # 0. promote beta (which already carries dev)
-./scripts/bump-version.sh              # 1. bump version
-git add VERSION && git commit -m "Bump version to $(cat VERSION)"
+git checkout master && git merge beta  # 1. promote beta (which already carries dev)
 ./build.sh --clean                     # 2. build the signed release APK
-./release.sh                           # 3. draft RELEASE.md, commit, tag v<VERSION>
+./release.sh                           # 3. tag v<VERSION> (v<VERSION>-beta on beta)
 ./push-release.sh                      # 4. push branch + tag, upload the APK
 ```
 
-`release.sh` runs on `beta` or `master` only. On `master` the VERSION stays the one the beta
+On `beta` and `master`, `release.sh` only tags: it refuses a VERSION already tagged, a missing
+or undated RELEASE.md entry, and uncommitted changes. On `master` the VERSION is the one the beta
 pre-release used. Pushing the `v*`
 tag triggers `.github/workflows/release.yaml`, which creates the GitHub Release
 from the matching `RELEASE.md` section; `push-release.sh` attaches the APK.
@@ -189,6 +201,6 @@ contract: [docs/ARCS-RELEASES.md](docs/ARCS-RELEASES.md).
 | Install debug | `./gradlew installDebug` |
 | Release build | `./build.sh --clean` |
 | Bump version | `./scripts/bump-version.sh` |
-| Release | `./release.sh` |
+| Release notes (dev) / tag (beta, master) | `./release.sh` |
 | Release dry run | `./release.sh --dry-run` |
 | Push release | `./push-release.sh` |

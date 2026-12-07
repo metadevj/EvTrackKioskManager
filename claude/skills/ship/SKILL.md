@@ -7,7 +7,8 @@ description: Use when the user asks to run the whole Kiosk Manager pipeline in o
 
 ## Purpose
 
-Drive the full delivery pipeline with ONE human approval: **land the feature branch on `beta`,
+Drive the full delivery pipeline with ONE human approval for the plan, handing the owner the merge, tag and
+publish commands at each phase (Claude cannot run them; `claude/rules/git.md`, `claude/hooks/guard.py`): **land the feature branch on `beta`,
 promote to `master`, cut and publish the release (GitHub + ARCS)**, then report it all in one
 summary.
 
@@ -16,11 +17,12 @@ unchanged unless this file says otherwise:
 
 | Phase | Skill | What it does |
 |---|---|---|
-| 1 Land | pr-beta | from `dev`/`feature`: sync beta in, gate, PR, merge commit, verify |
+| 1 Land | pr-beta | from `dev`/`feature`: check bump + notes, gate, PR, merge commit, verify |
 | 2 Promote | pr-main | show what promotes, gate the merged result, merge to master |
-| 3 Release | cut-release | bump, signed build from AWS keys, RELEASE.md, tag, GitHub release, ARCS publish, back-merge master -> beta -> dev |
+| 3 Release | cut-release | signed build from AWS keys, tag, GitHub release, ARCS publish |
 
-An optional argument (`build` | `minor` | `major`) is passed to cut-release's bump step.
+Merges only go forward. VERSION was bumped on dev when the work started and RELEASE.md was written
+there; if either is missing, pr-beta stops in Phase 1 and asks.
 
 ## Phase 0 - Assess, then get the single approval
 
@@ -32,22 +34,23 @@ Gather, without changing anything:
 - What would land: `git log origin/beta..HEAD --oneline` (or "nothing to land" when already on
   `beta`/`master`).
 - What would promote: `git log origin/master..origin/beta --oneline`.
-- The inferred bump (per cut-release Step 1), the resulting version, and the tag `v<VERSION>`.
+- VERSION (from dev) against the last released version, the RELEASE.md entry, and the tag
+  `v<VERSION>`.
 - That the publish lands on the ARCS **beta** channel and will NOT reach kiosks until someone
   promotes it to stable in ARCS admin.
 
 Present ONE summary and STOP for an explicit yes.
 
-**That yes is the pipeline's only approval.** It stands in for cut-release's Step 4 notes pause:
-the notes are still drafted to the same standard, but they ship without a second look and appear
-verbatim in the final report. It also covers the dirty-tree commit whose message was shown. It does
+**That yes is the pipeline's only approval** for Claude's own steps. It stands in for cut-release's
+Step 3 pause: the notes are shown here once and appear verbatim in the final report. It also covers the dirty-tree commit whose message was shown. It does
 NOT override any gate: build, lint, aapt2 versionCode, signature and registration checks all still
 decide pass or fail on their own evidence.
 
 ## Phases 1-3 - Run
 
 Run the component skills in order, each per its own SKILL.md. Between phases, state a one-line
-progress note. Skip Phase 1 when already on `beta`/`master` with nothing to land; skip Phase 2 when
+progress note. At each owner step (merge the PR into beta, merge beta into master, tag, push,
+publish) show the commands, wait for the owner to say it is done, verify, and go on. Skip Phase 1 when already on `beta`/`master` with nothing to land; skip Phase 2 when
 `master` already contains `beta`.
 
 ## Skip and resume

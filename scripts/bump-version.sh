@@ -10,9 +10,12 @@
 #   ./scripts/bump-version.sh major     # 1.0.2 -> 2.0.3
 #
 # Updates the root VERSION file (single source of truth). app/build.gradle
-# reads it: versionName = the full string, versionCode = the BUILD component.
-# The build number always increments on every bump, so versionCode stays
-# monotonic across releases.
+# reads it: versionName = the full string, versionCode = MAJOR*10000 +
+# MINOR*100 + BUILD. The build number always increments on every bump.
+#
+# Run it on dev (or a feature branch) when new work STARTS, at the level the
+# work warrants. The version then merges forward with the work (dev -> beta ->
+# master); beta and master are never bumped.
 #
 # =============================================================================
 set -e
@@ -25,6 +28,13 @@ if [ ! -f "$VERSION_FILE" ]; then
     echo "Error: $VERSION_FILE not found"
     exit 1
 fi
+
+BRANCH=$(git -C "$ROOT_DIR" branch --show-current)
+case "$BRANCH" in
+    beta|master|main)
+        echo "Error: VERSION is bumped on dev when work starts, not on $BRANCH (WORKFLOW.md)."
+        exit 1 ;;
+esac
 
 CURRENT=$(cat "$VERSION_FILE" | tr -d '[:space:]')
 IFS='.' read -ra PARTS <<< "$CURRENT"
@@ -58,7 +68,5 @@ NEW="${MAJOR}.${MINOR}.${BUILD}"
 echo "$NEW" > "$VERSION_FILE"
 echo "New version:     $NEW"
 echo ""
-echo "Next steps:"
-echo "  1. Build:    ./build.sh --clean"
-echo "  2. Commit:   git add VERSION && git commit -m \"Bump version to $NEW\""
-echo "  3. Release:  ./release.sh"
+echo "Next: commit it before the work itself, on $BRANCH:"
+echo "  git add VERSION && git commit -m \"Bump version to $NEW\""

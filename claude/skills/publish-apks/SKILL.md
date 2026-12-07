@@ -5,6 +5,10 @@ description: Use when the user asks to publish the Kiosk Manager APK, publish to
 
 # Publish the Kiosk Manager to ARCS
 
+> **Who runs what** (`claude/rules/git.md`, enforced by `claude/hooks/guard.py`): Claude checks, gates and builds,
+> and may commit and push on `dev` / feature branches and open a PR. Every merge into `beta` or `master`, every tag,
+> push to them, release script and publish is the owner's: Claude shows the exact commands, waits, then verifies.
+
 ## Purpose
 
 Make a released Kiosk Manager version available on ARCS: **take the APK from the GitHub release,
@@ -42,7 +46,7 @@ Unlike the OS product, kiosks DO fetch this one, so a bad publish reaches device
 ## Step 1 - Take the APK from the GitHub release
 
 ```bash
-STAGE=<scratchpad>/publish/<version>
+STAGE=~/data/tmp/claude/kioskmanager-publish/<version>
 mkdir -p "$STAGE"
 gh release download "v<version>" --pattern '*.apk' --dir "$STAGE"
 ```
@@ -62,6 +66,7 @@ published. Abort rather than publish it.
 ## Step 2 - Dry-run, then publish
 
 ```bash
+# the owner runs these; Claude shows them with the staged path filled in
 EVTRACK_RELEASES_AWS_PROFILE=evtrack-releases scripts/publish-release.sh "$STAGE"/*.apk --dry-run
 EVTRACK_RELEASES_AWS_PROFILE=evtrack-releases scripts/publish-release.sh "$STAGE"/*.apk
 ```
