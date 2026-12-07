@@ -8,6 +8,8 @@
 - **Evidence before claims.** Before saying something works, is fixed or passes, run the commands from
   `claude/context/build-and-test.md` that cover the change and show the result. This app has no unit tests: say
   plainly what was only compiled, what ran on a kiosk, and what was not run.
+- **Security review before landing.** Run the `security-reviewer` agent (`/review-security`) on a change before it
+  lands on `beta` (pr-beta does), and fix its `high` findings first.
 - **Report what changed.** End a piece of work with the files changed, what was verified, what was not, and anything
   left for the owner (kiosk checks, releases, ARCS promotion).
 - **Kiosks are shared and live.** The Manager is Device Owner: never clear its data, remove the Device Owner, wipe or

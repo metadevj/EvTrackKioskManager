@@ -57,4 +57,5 @@ Never write project material under `.claude/`. Never create `docs/superpowers/`.
 2. The lasting facts go into the matching `claude/context/*.md` (a new area gets a new file, plus a row in
    `claude/index.md` and in `CLAUDE.md`'s context index).
 3. The `RELEASE.md` entry for VERSION is written on `dev` (`./release.sh` is the owner's; edit the file directly).
-4. Report what changed, what was verified and what was not; commit it on the development branch.
+4. Run `/review-security` (the `security-reviewer` agent) on the change and fix any `high` finding.
+5. Report what changed, what was verified and what was not; commit it on the development branch.

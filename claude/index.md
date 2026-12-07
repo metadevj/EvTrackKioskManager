@@ -24,7 +24,8 @@ are each developer's own).
 | [`plans/`](plans/README.md) | Implementation plans built from the specs, `YYYY-MM-DD-<topic>.md`. | Superpowers writing-plans |
 | [`skills/`](skills/) | Shared skills: the release line `pr-beta`, `pr-main`, `cut-release`, `publish-apks`, `ship` (they check and prepare; merges, tags and publishing are the owner's). | Superpowers writing-skills, or by hand |
 | [`hooks/`](hooks/README.md) | [`guard.py`](hooks/guard.py) runs before Claude's shell and file calls and blocks what the rules forbid (git writes on beta/master and the release scripts, `.claude/`/`.env`/keys in git, files under `/tmp`, the distro adb); its tests are `test_guard.py`. | By hand (tests first) |
-| `commands/`, `agents/` | Shared slash commands and subagents (none yet). | By hand |
+| [`commands/`](commands/) | Shared slash commands: [`review-security.md`](commands/review-security.md) runs the security reviewer on the uncommitted changes (`/review-security branch`: everything since beta). | By hand |
+| [`agents/`](agents/) | Shared subagents: [`security-reviewer`](agents/security-reviewer.md), a basic security review (secrets and signed URLs in code and logs, exported components, TLS, the install path, files, outside input). | By hand |
 | `memory/` | Shared project memory: decisions and facts not in the code, the context files or git history. | Anyone |
 
 Claude Code loads commands, agents and skills only from `.claude/`, so each developer runs `scripts/setup_claude.sh`

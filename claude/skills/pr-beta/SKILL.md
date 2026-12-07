@@ -91,6 +91,9 @@ clean release build plus lint - say so in the PR body rather than implying tests
 asks "Continue without signing?" the signing fetch failed: answer no. A gate build does not need
 signing, but a silent fallback hides a broken AWS fetch you will hit at release time.
 
+Then the basic security review of what lands: run the `security-reviewer` agent on `origin/beta...HEAD`. A `high`
+finding is red: fix it on the branch or stop. Report the others in the PR body.
+
 Judge lint by `app/build/reports/lint-results-release.xml`, not by the BUILD SUCCESSFUL line. No
 `severity="Error"` may point at a file this branch touched. Anything NEW is red: fix or stop.
 
