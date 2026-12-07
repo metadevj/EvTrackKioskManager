@@ -5,6 +5,26 @@ This file is the source for GitHub release notes when publishing a release.
 
 ---
 
+## [1.3.4] - unreleased
+
+### Fixed
+- Install only APKs from an ARCS release. Lobby releases also carry the Windows installer, which the
+  Manager downloaded as the APK and Android refused, again on every retry.
+- Download logs no longer carry the signed ARCS URL (its signature and key id); they show the URL without its query.
+
+### Changed
+- Merge forward only (dev -> beta -> master); VERSION is bumped on dev when work starts, and the
+  release notes are written on dev.
+- Spec-driven development with Superpowers; shared Claude rules, context and a guard hook in `claude/`
+  (`scripts/setup_claude.sh`).
+
+## [1.3.3] - 2026-12-02
+
+### Changed
+- Installs are user installs, so the launcher adds a home screen icon
+- Kiosk app setting (FrontDesk or Lobby); no installs on their own
+- Beta is a pre-release, master the main release; only master goes to ARCS
+
 ## [1.3.2] - 2026-12-01
 
 ### Changed
