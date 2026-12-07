@@ -151,6 +151,11 @@ EVTRACK_KEY_ALIAS       EVTRACK_KEY_PASSWORD
 
 ## Publishing to the CDN
 
+**Only the master build is published** (CDN and ARCS); both scripts refuse other branches except with
+`--dry-run`. ARCS keeps one build per VERSION and refuses different bytes for it, so a beta build
+published first would block the main release. The beta pre-release stays on GitHub; bench-test the
+master build through ARCS's BETA channel before promoting it to STABLE.
+
 Separately from the GitHub release, the same signed APK is published to the
 EvTrack APK CDN (`downloads.evtrack.com/public/apk`) — what QR provisioning and
 fresh-device bootstrap pull from. Run it as its own step after a release:

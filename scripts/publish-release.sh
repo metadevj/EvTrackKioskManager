@@ -31,6 +31,13 @@ for a in "$@"; do case "$a" in
   -*) echo "ERROR: unknown option $a" >&2; exit 1 ;;
   *) APK="$a" ;;
 esac; done
+# Only the master build of a VERSION is published. ARCS keeps one build per VERSION and refuses
+# different bytes for it, so a beta build published first would block the main release.
+BRANCH_NOW="$(git -C "$SCRIPT_DIR" branch --show-current 2>/dev/null || echo)"
+if [ "$BRANCH_NOW" != "master" ] && [ "$DRY_RUN" != "true" ]; then
+  echo "ERROR: publish from master only (on '${BRANCH_NOW:-detached HEAD}'); --dry-run works anywhere" >&2; exit 1
+fi
+
 # A path given on the command line is relative to where the caller ran the script.
 case "$APK" in ""|/*) ;; *) APK="$CALLER_DIR/$APK" ;; esac
 if [ -z "$APK" ]; then

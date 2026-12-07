@@ -50,6 +50,13 @@ for a in "$@"; do
     esac
 done
 
+# Only the master build of a VERSION is published. ARCS keeps one build per VERSION and refuses
+# different bytes for it, so a beta build published first would block the main release.
+BRANCH_NOW="$(git -C "$SCRIPT_DIR" branch --show-current 2>/dev/null || echo)"
+if [ "$BRANCH_NOW" != "master" ] && [ -z "$DRY_RUN" ]; then
+  echo "ERROR: publish from master only (on '${BRANCH_NOW:-detached HEAD}'); --dry-run works anywhere" ; exit 1
+fi
+
 if [ ! -f "$APK" ]; then
     echo "Error: APK not found: $APK"
     echo "  Build it first:  ./build.sh --clean"

@@ -114,12 +114,19 @@ for i in $(seq 1 30); do
         gh release upload "$TAG" "$STAGED_APK" --clobber
         echo ""
         echo "Done! Uploaded $APK_ASSET to release $TAG"
-        echo "  Permalink: https://github.com/metadevj/EvTrackKioskManager/releases/latest/download/$APK_ASSET"
         echo ""
-        echo "Next: publish the same APK to the CDN (downloads.evtrack.com, used by QR provisioning):"
-        echo "  ./publish-cdn.sh"
-        echo "and register it with ARCS (lands on BETA; promote to STABLE in ARCS to roll out):"
-        echo "  scripts/publish-release.sh"
+        if [ "$BRANCH" = "master" ]; then
+            echo "  Permalink: https://github.com/metadevj/EvTrackKioskManager/releases/latest/download/$APK_ASSET"
+            echo ""
+            echo "Next: publish the same APK to the CDN (downloads.evtrack.com, used by QR provisioning):"
+            echo "  ./publish-cdn.sh"
+            echo "and register it with ARCS (lands on BETA; promote to STABLE in ARCS to roll out):"
+            echo "  scripts/publish-release.sh"
+        else
+            echo "This is a GitHub pre-release only. Do NOT publish it to the CDN or ARCS: ARCS keeps one build"
+            echo "per VERSION, and only the master build of $VERSION may go there."
+            echo "Next: bench-test it, then merge beta into master and release from there."
+        fi
         gh release view "$TAG" --web 2>/dev/null || true
         exit 0
     fi

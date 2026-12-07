@@ -5,6 +5,13 @@ This file is the source for GitHub release notes when publishing a release.
 
 ---
 
+## [1.3.5] - unreleased
+
+### Changed
+- `publish-release.sh` and `publish-cdn.sh` publish from master only (`--dry-run` works anywhere): ARCS keeps
+  one build per VERSION, so a beta build published first blocked the main release (1.3.2, 1.3.3).
+- `push-release.sh` on beta no longer suggests publishing; it says the pre-release stays on GitHub.
+
 ## [1.3.4] - 2026-12-07
 
 ### Fixed
