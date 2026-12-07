@@ -5,7 +5,7 @@ This file is the source for GitHub release notes when publishing a release.
 
 ---
 
-## [1.3.4] - unreleased
+## [1.3.4] - 2026-12-07
 
 ### Fixed
 - Install only APKs from an ARCS release. Lobby releases also carry the Windows installer, which the

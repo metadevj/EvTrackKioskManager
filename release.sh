@@ -114,7 +114,7 @@ beta|master)
         sed -i "s/^## \[${VERSION}\] - unreleased\$/## [${VERSION}] - ${DATE}/" "$RELEASE_FILE"
     else
         DRAFT=$(printf '## [%s] - %s\n\n### Changed\n%s\n\n' "$VERSION" "$DATE" "$COMMITS")
-        TMPFILE=$(mktemp)
+        TMPFILE=$(mktemp "$RELEASE_FILE.XXXXXX")
         awk -v draft="$DRAFT" '
             /^---$/ && !inserted { print; print ""; print draft; inserted=1; next }
             { print }
